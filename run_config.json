@@ -1,0 +1,4 @@
+{
+  "llm_conf": "ds_coder_7b_olympic.json",
+  "base_model_name": "open-r1/OlympicCoder-7B"
+}

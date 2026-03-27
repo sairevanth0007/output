@@ -1,0 +1,1 @@
+{"batch": 64, "transform": "norm_512_flip", "lr": 0.1, "momentum": 0.9, "dropout": 0.5}

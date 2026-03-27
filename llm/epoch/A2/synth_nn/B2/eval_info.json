@@ -1,0 +1,50 @@
+{
+    "eval_args": {
+        "model_package": "/a/mm/out/nngpt/llm/epoch/A2/synth_nn/B2",
+        "task": "img-classification",
+        "dataset": "cifar-100",
+        "metric": "acc",
+        "prm": {
+            "batch": 64,
+            "transform": "norm_64",
+            "lr": 0.10682717471397107,
+            "momentum": 0.39240910913836835,
+            "epoch": 1,
+            "train_loss": 2.8139635281794515,
+            "test_loss": 2.974136668405715,
+            "train_accuracy": 0.29078,
+            "gradient_norm": 2.999999828607808,
+            "samples_per_second": 952.3515919799926,
+            "best_accuracy": 0.2621,
+            "best_epoch": 1,
+            "cpu_type": "x86_64",
+            "cpu_count": 32,
+            "total_ram_kb": 131724388.0,
+            "gpu_type": "NVIDIA GeForce RTX 3090",
+            "gpu_total_memory_kb": 24703168.0,
+            "occupied_ram_kb": 18478152.0,
+            "ram_usage_percent": 15.9,
+            "cpu_usage_percent": 0.0,
+            "occupied_gpu_memory_kb": 7704516.0,
+            "gpu_memory_usage_percent": 31.19,
+            "gpu_memory_kb": 22325144.5,
+            "metric_acc": 0.2621
+        }
+    },
+    "eval_results": [
+        "AirNet-daacdcc89d558af6cdad4ca525036894",
+        0.2621,
+        0.4801712019446539,
+        0.87
+    ],
+    "cli_args": {
+        "task": "img-classification",
+        "dataset": "cifar-100",
+        "metric": "acc",
+        "lr": 0.01,
+        "batch": 64,
+        "dropout": 0.2,
+        "momentum": 0.9,
+        "transform": "norm_256_flip"
+    }
+}

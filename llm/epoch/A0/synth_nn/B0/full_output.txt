@@ -1,0 +1,1027 @@
+ explanation or extra text.
+
+assistant
+<think>Okay, let's see. The task is to find the optimal hyperparameters, transformer code, and model structure for the CIFAR-100 dataset classification task. We need to maximize the accuracy after the first epoch.
+
+First, the hyperparameters. The obligatory ones are batch size, transform, and the ones from the supported_hyperparameters function. Oh right, the supported hyperparameters in the model code are 'lr' and 'momentum'. So maybe we can try varying those two. Also, the transform part—looking at the previous example, the transform used was norm_64, which probably applies normalization with mean and std calculated for 64x64 images. But perhaps using a different transformation could help. Like data augmentation, such as random flips or color jittering.
+
+Wait, the initial transform in the reference code is Resize to 64, then CenterCrop. That's probably for when the input images are 32x32 (like CIFAR-100), so they get expanded to 64x64 and then center cropped. Hmm, but maybe that's too big. Alternatively, using a smaller resize and then random cropping to get more variation. Or maybe the original image size is 32, so resizing to 32 first, then applying some flips.
+
+Wait, wait. Wait, the input images for CIFAR-100 are 32x32 RGB images. So if we resize to 64, then center crop to 64, that's actually larger than the original. Then, the crop is center. That might not be useful. Maybe the correct approach is to use random resizes and crops to get the model to learn better features. But perhaps the existing code uses normalization with a certain mean and standard deviation. Let's check the reference code's metric. Oh, the Accuracy metric's transform is norm_64. Wait, maybe the normalization values are computed for 64-pixel images? But the input is 32x32. So perhaps that's a mistake. Oh, wait, no. Because the transforms in the reference model's code include resizing to 64 and then center cropping. Wait, but the image is originally 32x32, so resizing to 64 would make it 64x64, then center crop to 64x64. So the transform ends up with 64x64 images. Then, the normalization values must be calculated based on these 64x64 images. But how?
+
+But perhaps the data loading code (which isn't shown here) is responsible for loading the CIFAR-100 dataset. By default, the images are 32x32. So the transforms in the model's code might have resized them to 64 first. Then, center cropping to 64 would take the center 64x64 pixels. But why? Maybe because that helps the model focus on the important parts. However, perhaps using a different transformation strategy would be better. For example, random resizes and crops, horizontal flipping, etc. Let me think about possible transformations.
+
+Option for transform:
+
+We can try "random_resize_crop_flips" which would apply random resizing (maybe to a range between 0.8*32 and 1.2*32?), followed by random cropping to 32x32, then horizontal flipping. Wait, but the original image is 32x32, so maybe that's not necessary. Alternatively, perhaps the initial code's approach of resizing to 64 and center cropping is to get more context. But I'm not sure. Maybe the best approach is to use the same transformation as the reference model, but adjusted for the data.
+
+Alternatively, maybe using the original 32x32 images, so no resizing, but applying normalization. Wait, but then the transform would be "norm_32". But in the reference code, the transform is "norm_64", which resizes to 64 and then centers. So perhaps the data loader's images are 32x32, and the transform makes them 64x64. Then, using that transform might help the model have larger input features. But how does that affect the model?
+
+Alternatively, maybe the optimal approach is to use the same transformation as the reference code. But maybe adjust the batch size. The reference code had batch size 64, but maybe trying a smaller batch size (like 32) could help. Or maybe a larger batch size (like 128) would work better. But since the first goal is to get the highest acc after one epoch, perhaps a higher batch size could lead to faster convergence. But I'm not sure.
+
+So for hyperparameters, the required keys are "batch", "transform", and others from the supported_hyperparameters (lr and momentum). So the optional parameters are lr and momentum. So the plan is to set batch, transform, and choose lr and momentum.
+
+Looking at the supported_hyperparameters function in the model code, it returns 'lr' and 'momentum'. So during training, the model will vary these two parameters. So in the hyperparameter settings, we can set these two along with the batch size and the transform.
+
+What values for batch size? Let's think. The reference example had batch 64. But maybe trying a batch size of 128 would improve the training stability. Or maybe 32. But the choice depends on available GPU memory. For example, if each image is 64x64 (after transformation), the number of elements per batch is batch_size * 3 color channels * 64^2. So 64 batches would be 64 * 3 * 64^2 = 131072 elements per iteration. For 128 batch size, that's 128*3*64^2= 294,912. Which may fit into GPU memory depending on the precision. But assuming that the reference code uses a batch size of 64, perhaps starting with that. But maybe the best option is to use batch 32. Let me check the metric's value. Wait, the reference example's metric was 0.5707. So perhaps increasing the batch size could lead to higher accuracy. Or maybe not. Alternatively, using a batch size of 128 could allow for better generalization.
+
+Hmm. Alternatively, maybe the optimal setup is to use the same batch size as the reference, 64. And for the transformations, use the same as the reference. So the transform is 'norm_64'.
+
+But perhaps changing the transformations can yield better results. For example, instead of resizing to 64 and center cropping, maybe using random resizes and crops. Let's think. The original images are 32x32. So the first step in the transform is to resize to 64. Then, the center crop is 64. So the resulting images are 64x64. Then, the model's initial convolution has a kernel of 3, stride 2, which would reduce the spatial dimensions. But maybe the data is being up-sampled to 64x64 first. Why would that help?
+
+Alternatively, perhaps the transformations should be modified to use random resizing and cropping to get more variation in the input. For example, resize the image to a random size between 0.8 and 1.2 times the original size (32), then randomly crop to 32x32. This data augmentation could help the model generalize better. But then, the images would be 32x32 after the augmentation. But in the reference code, the transform is resizing to 64, then center crop. So maybe the current transform is leading to larger Convolutional kernels, but perhaps that's not beneficial.
+
+Alternatively, perhaps using a simpler transform. Like just normalizing the original 32x32 images. So the transform would be something like ToTensor() and Normalize with the same mean and std as before. Then, no resizing. But how would that affect the model?
+
+Another consideration is the data loading process. If the data is loaded as 32x32, then resizing to 64 would require interpolation. That could lose information. So maybe the mean and std were calculated based on 64x64 images. But that's unclear.
+
+Hmm. Well, given that we need to choose a transform, perhaps the safest option is to use the same as the reference code. So the transform is 'norm_64', which applies:
+
+Resize(64), CenterCrop(64), ToTensor(), Normalize with mean and std.
+
+But where are these mean and std coming from? In the reference model's metric code, the 'norm_64' likely refers to a normalization that uses precomputed mean and std for 64x64 images. But how are they computed? Since that's not provided, perhaps the code uses a default mean and std. Or maybe the code passes a specific mean and std when creating the transform.
+
+Wait, looking back at the metric code. The 'create_metric' function calls the transform with 'norm_64'. So the transform function in the script imports torchvision.transforms as transforms. The transform function is defined as:
+
+def transform(norm):
+
+    return transforms.Compose([
+
+        transforms.Resize(64),
+
+        transforms.CenterCrop(64),
+
+        transforms.ToTensor(),
+
+        transforms.Normalize(*norm),
+
+    ])
+
+So the 'norm' parameter is expected to be a tuple (mean, std) passed to the Normalize layer. So when creating the model, the user (or code) is supposed to pass the normalization values. For example, if the model's code uses 'norm_64', then perhaps in the training code, they pass the precomputed mean and std for the dataset.
+
+But in our case, we are the trainers, and we need to specify the transform. So we have to choose what 'norm' is passed to the transform. Looking at the model's code, the 'transform' key in the hyperparameter dictionary is a string that represents the transformation pipeline, including the normalization. So for example, in the reference example, the transform was 'norm_64', which used normalization with mean and std. So the code in the metric module uses that string to apply the respective normalization.
+
+Therefore, to use the same transformation as the reference example, we need to set the 'transform' key to 'norm_64', which implies that the normalization parameters are taken as (some mean and std). But perhaps the actual values are computed on the training data. However, without access to the training data, it's impossible to compute the exact mean and std. So perhaps the reference code uses a default set of parameters. For example, mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]. But that's a common practice for image normalization.
+
+Alternatively, maybe the normalization parameters are from ImageNet, but applied here because the model was pre-trained on ImageNet. But since the model is designed for transfer learning, perhaps that's the case. So, using the ImageNet mean and std. ImageNet's mean is [0.485, 0.456, 0.406], and std is [0.229, 0.224, 0.225].
+
+Wait, but the input images are 32x32. So perhaps the normalization values are different. But this is unclear. So perhaps the best approach is to use the same normalization as the reference code. But how?
+
+In the reference model's code, the 'norm_64' transform uses the normalization parameters passed as 'norm'. So if in the training code for the reference example, the normalization parameters are, say, [0.485, 0.456, 0.406] and [0.229, 0.224, 0.225], then the transform would normalize the images accordingly.
+
+But since we don't have access to that data, perhaps the safest way is to assume that the transform is the same as in the reference code. Thus, the hyperparameter 'transform' is 'norm_64', and the model expects that the normalization parameters are those from ImageNet.
+
+Alternatively, perhaps the normalization is applied without considering the dataset. For example, the model's code uses a fixed set of mean and std. But how to know?
+
+This is a bit confusing. Perhaps the problem requires us to use the same transformation as the reference code. So the transform is 'norm_64', which implies that the images are resized to 64x64 and center-cropped, then normalized with some mean and std. But without knowing the exact values, perhaps the best approach is to proceed with the same structure as the reference code. So the code in the transformer will apply the same steps, and the normalization is done using some parameters. But since we don't know the parameters, perhaps there's a mistake here. Or maybe in the actual training code, the normalization parameters are computed based on the dataset. But since the problem requires us to provide hyperparameters, including the transform, perhaps we need to state that the transform uses 'norm_64' as in the reference, which implies that the normalization is applied after resizing and center cropping.
+
+Thus, the hyperparameters would be:
+
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+
+But what values for lr and momentum? The reference example used lr 0.1068 and momentum 0.3924. Maybe trying different ranges. Alternatively, use the same as the reference. But since the first epoch's maximum is desired, perhaps higher lr could lead to faster convergence.
+
+Alternatively, experiment with different combinations. But according to the problem statement, we need to provide a single set of hyperparameters. So perhaps the best approach is to use the same batch size as the reference, the same transform, and possibly higher lr and momentum.
+
+Wait, but how much can we vary the parameters? The problem doesn't specify any constraints, so we need to choose the combination that gives the highest accuracy after one epoch.
+
+But how can we know which combination is best? Without training, this is tricky. So perhaps the safest approach is to use the same hyperparameters as the reference example, but adjust any uncertain parameters. For example, increase the batch size slightly, change the learning rate, or momentum.
+
+Alternatively, perhaps the optimal parameters for the first epoch are higher lr and momentum. But this is speculative.
+
+Alternatively, perhaps using a batch size of 128 would allow for a larger batch, leading to more stable gradients. But again, without knowing the exact setup, it's hard to tell.
+
+Alternatively, perhaps the model's performance can be improved by using label smoothing, which is not part of the current code. But since that's not part of the code, perhaps the current model is using cross-entropy loss, which is standard.
+
+So, considering all this, here's the plan:
+
+Set the batch size to 64 (same as reference), transform to 'norm_64' (same as reference), and set lr and momentum to values that might yield the highest accuracy. The reference example's lr was around 0.1, and momentum around 0.39. So perhaps increasing the lr slightly could help. Alternatively, try a higher lr and lower momentum.
+
+But how to determine the best values? Since we can't train the model ourselves, perhaps the best approach is to use the same hyperparameters as the reference example. But maybe there's room for improvement.
+
+Alternatively, try using the same setup as the reference, but with batch size 128, which might require lowering the lr. For example, batch size 128 would have a higher gradient variance, so needing a lower lr.
+
+But this is getting complicated. Let's look at the model's structure. The model is a Residual Network (based on AirInitBlock and AirUnit modules). The initial block has 64 filters, then each unit increases the filters by 64 each time. So after three units, the depth increases to 64, 128, 256, 512. Then, the average pool reduces to 1x1, and fully connected layer to the output classes.
+
+The model's code uses AirInitBlock, which has a convolution with kernel size 3, stride 2, padding 1, followed by BatchNorm and ReLU. Then, each AirUnit has a convolution with stride 1 or 2, followed by BatchNorm and ReLU, and another convolution. The downsample is a 1x1 convolution if the stride is not 1 or the channels don't match.
+
+So the model is a small ResNet-like model. Now, for the CIFAR-100 dataset (100 classes), the output layer has 100 units.
+
+Now, to maximize accuracy in the first epoch, perhaps the model is sufficiently simple to fit even the noisy first epoch.
+
+But the question is, what hyperparameters will cause the model to train quickly and accurately.
+
+Possible adjustments:
+
+1. Increase the learning rate (lr) to 0.1, which is the same as the reference. Maybe start with a higher lr to see if the model can converge faster.
+
+2. Adjust the momentum. The reference used 0.39, which is higher than the usual 0.9. Lowering momentum to 0.9 could be better.
+
+Alternatively, experiment with different lr and momentum pairs.
+
+For example, try:
+
+- batch: 64,
+
+- transform: 'norm_64',
+
+- lr: 0.1,
+
+- momentum: 0.9.
+
+Alternatively, try increasing the lr to 0.2 or 0.3 and see if that leads to better accuracy.
+
+But how to decide? It's possible that a higher lr with a lower momentum could lead to better training. For example, SGD with high lr and low momentum can help escape local minima but may overshoot. But this is unclear.
+
+Alternatively, the best approach is to use the same hyperparameters as the reference example. But the reference example's code might have other optimizations.
+
+Wait, the reference code uses a learning rate of 0.106827... which is not exactly 0.1. So perhaps the best approach is to use a slightly higher lr. Let's set lr to 0.1 and momentum to 0.9. Let's see.
+
+But how can we know which combination gives the best accuracy?
+
+Alternatively, perhaps the best approach is to keep the same hyperparameters as the reference example, but maybe the model needs some adjustments.
+
+But according to the problem statement, we need to maximize the accuracy. So perhaps the best way is to find the best combination of batch size, transform, lr, and momentum.
+
+But given that we can only provide one set of hyperparameters, it's challenging. So perhaps the safest bet is to use the same as the reference, but adjust any parameters that could be different. For example, the reference code uses 'norm_64' transform, which implies that the model uses 64x64 input. But the original images are 32x32, so the transform resizes to 64 and crops. Maybe this helps the model to have larger input volumes, which could give more features.
+
+But maybe using a different transformation, like random resizing and cropping, followed by horizontal flipping, would help the model generalize better. For example, using:
+
+transforms.RandomResizedCrop(32, scale=(0.8, 1.2), ratio=(0.9, 1.1)), 
+
+followed by transforms.RandomHorizontalFlip(p=0.5), and then transforms.ToTensor() and normalization.
+
+But implementing that would require changing the transform code. However, the problem states that the transformer code must use available transformers from 'torchvision', or custom implementations.
+
+But modifying the transformer code to use data augmentation could potentially improve the model's performance. However, given that the initial model's code uses a specific transformation, perhaps using the same transformation is better to avoid overfitting.
+
+Alternatively, perhaps the model is underperforming due to lack of data augmentation. So adding data augmentation could help.
+
+But the reference model's code uses a fixed transformation. So perhaps the problem is that the model is not augmented, leading to overfitting. Thus, adding data augmentation could help, but that requires modifying the transformer code.
+
+So, for the transformer code:
+
+The original code's transform function is:
+
+def transform(norm):
+
+    return transforms.Compose([
+
+        transforms.Resize(64),
+
+        transforms.CenterCrop(64),
+
+        transforms.ToTensor(),
+
+        transforms.Normalize(*norm),
+
+    ])
+
+So the images are resized to 64x64 and center cropped. Maybe replacing this with a data-augmented version.
+
+For example:
+
+transforms.RandomResizedCrop(32, scale=(0.8, 1.2), ratio=(0.9, 1.1)),
+
+transforms.RandomHorizontalFlip(p=0.5),
+
+transforms.ToTensor(),
+
+transforms.Normalize(*norm),
+
+But the Resize would then vary the size before cropping. For example, RandomResizedCrop would resize to a 32x32 image with a scale between 0.8 and 1.2 and aspect ratio between 0.9 and 1.1, then the image is randomly cropped to 32x32. But this may not be compatible with the original code's expectations. Alternatively, use Resize to a larger size and then random crop.
+
+Alternatively, use:
+
+transforms.RandomResample(...), but I'm not sure.
+
+Alternatively, replace the Resize(64) with a data augmentation pipeline. For example:
+
+transforms.RandomApply([transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1)], p=0.5),
+
+But perhaps the best way to add data augmentation is to resize the image to a larger size, then randomly crop to 32x32, then flip.
+
+But the original code resizes to 64 and centers crops. So the data after that is 64x64. Then, the model's initial layer is a convolution with kernel size 3, stride 2, which reduces the spatial dimensions.
+
+But maybe data augmentation on the original 32x32 images can help. For example:
+
+transforms.RandomResizedCrop(32, scale=(0.8, 1.2), ratio=(0.9, 1.1)),
+
+transforms.RandomHorizontalFlip(p=0.5),
+
+transforms.ToTensor(),
+
+transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]).
+
+This would apply data augmentation, which could improve the model's ability to generalize.
+
+But the problem is that the model's first layer is a convolution with kernel size 3 and stride 2. So if the input is 32x32, the convolution would produce (32-3 + 1)/2 = 15 feature maps of size 15x15. Then, the next layers would continue processing. But if the input is larger (e.g., 64x64), the initial convolution would produce larger feature maps, which may be better for the model.
+
+But perhaps using the original transformation is better.
+
+Given the uncertainty, perhaps the best approach is to stick with the same transform as the reference example, which uses Resize(64) and CenterCrop(64). Then, use the same batch size of 64, and set the learning rate and momentum to values that might yield a higher accuracy.
+
+Alternatively, perhaps reducing the learning rate and increasing the momentum could lead to better convergence.
+
+Let's consider possible values for lr and momentum. For example:
+
+Try:
+
+"lr": 0.05, "momentum": 0.9
+
+Or
+
+"lr": 0.1, "momentum": 0.9
+
+The reference used lr 0.1068 and momentum 0.3924. So maybe increasing the momentum to 0.9 could help.
+
+Alternatively, use a higher lr and lower momentum.
+
+But without proper testing, it's hard to predict. However, the problem requires us to provide the best possible configuration.
+
+Perhaps the best approach is to use the same hyperparameters as the reference, except for batch size. But since we can't know the exact setup, perhaps the following configuration is better:
+
+Change the batch size to 128, which allows for a larger batch, but requires a lower lr. For example:
+
+{
+    "batch": 128,
+    "transform": "norm_64",
+    "lr": 0.01,
+    "momentum": 0.9
+}
+
+But this is a guess.
+
+Alternatively, keep the batch size as 64, and use a higher lr. For example:
+
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.2,
+    "momentum": 0.9
+}
+
+But again, without proper testing, this is risky.
+
+Alternatively, perhaps the model's initial layers benefit from a warmer learning rate. For example, using a lr of 0.1 and momentum 0.9.
+
+But how to encode this.
+
+Alternatively, the best combination is batch 64, lr 0.1, momentum 0.9, and the same transform. So the hyperparameters would be:
+
+<hp>
+{"batch":64,"transform":"norm_64","lr":0.1,"momentum":0.9}
+</hp>
+
+But the reference example's code used lr 0.1068 and momentum 0.3924. So perhaps using the same lr as 0.1, but higher momentum.
+
+But this is just speculation.
+
+Alternatively, perhaps the model needs a higher lr to converge faster. For example, setting lr to 0.1 and momentum to 0.9.
+
+So the hyperparameters would be:
+
+<.hp>
+{
+  "batch": 64,
+  "transform": "norm_64",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+</hp>
+
+Now, the next part is the transformer code. The reference code's transformer is:
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)
+    ])
+</tr>
+
+But in this code, 'norm' is expected to be a tuple of mean and std. So for example, if we set the transform to 'norm_64', the code uses the mean and std for normalization. But if we don't know what they are, how can we set them?
+
+Ah, this is a problem. Because without knowing the mean and std, the normalization layer won't work. So this is a critical point. How do the mean and std get passed into the transform?
+
+Looking back at the metric code. The 'Accuracy' class has a function '__call__' that takes outputs and targets, but the metric's transform is part of the model's transformer. So perhaps the actual normalization parameters are determined by the transformer code. But the problem requires us to set the 'transform' key to 'norm_64', which in the code uses the passed 'norm' parameters. So in our hyperparameters, the 'transform' is 'norm_64', but the code will use the normalization with the mean and std that are passed. So we need to pass the correct mean and std for 'norm_64'.
+
+But how? The problem says that the 'transform' key is a string that represents the transformation pipeline, including the normalization. So for 'norm_64', the code uses the specified normalization. Therefore, to use the same setup as the reference example, we need to find out what the normalization parameters are.
+
+But since the reference example's code includes the line:
+
+<metric>...
+
+class Accuracy(...):
+
+...
+
+def create_metric(out_shape=None):
+    return Accuracy()
+
+</metric>
+
+But the Accuracy class doesn't mention any normalization. The transform is part of the model's code. So perhaps the model's code uses a fixed normalization. For example, in the model's code, the transform function is called with 'norm' parameters, which are passed as part of the training code. So when creating the model, the user can pass the normalization parameters. But in the problem's hyperparameter setup, the 'transform' key is the identifier for the transformation steps (e.g., 'norm_64'), and the code uses that to apply the steps with the corresponding parameters.
+
+But how do we know the 'norm_64' corresponds to specific mean and std?
+
+This is a mystery. But given that the problem provides the model code, which defines the transform function as part of the metric's creation, perhaps the normalization parameters for 'norm_64' are [0.485, 0.456, 0.406] and [0.229, 0.224, 0.225], which are the ImageNet defaults.
+
+Alternatively, perhaps the model's code uses the same normalization for all transforms, and 'norm_64' is a misnomer. So the normalization is applied after resizing to 64x64. But the origin of the numbers is unknown.
+
+Alternatively, perhaps the code uses a different normalization. For example, the code in the metric's transform uses 'norm_64' as a key to get the mean and std. But since the code for the model's transform is:
+
+def transform(norm):
+
+    return transforms.Compose([
+
+        transforms.Resize(64),
+
+        transforms.CenterCrop(64),
+
+        transforms.ToTensor(),
+
+        transforms.Normalize(*norm),
+
+    ])
+
+So the 'norm' is expected to be a tuple (mean, std). So for example, if the transform is 'norm_64', then the code uses whatever mean and std are associated with that tag. But how?
+
+Unless the code has a predefined dictionary mapping 'norm_64' to specific values. But since the code doesn't show that, perhaps the transform function is supposed to be used with a 'norm' parameter that is passed when the model is initialized. But the problem states that the hyperparameters include 'transform', which is a string indicating the transformation steps, and the code uses that string to construct the transform with the corresponding parameters.
+
+But without further information, perhaps the intended way is to use the normalization parameters from ImageNet. So mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225]. So the transform for 'norm_64' would be:
+
+transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+
+But then, after resizing to 64x64 and center cropping, the images are normalized with these parameters.
+
+But how does that affect the model's performance?
+
+Alternatively, perhaps the model's code assumes that the input images are already normalized. So the transform function is supposed to include the normalization step. So in order to use the same parameters as the reference code, we need to pass the correct mean and std.
+
+But since we don't know the actual values, perhaps the safest way is to use the same transform as the reference example, which is 'norm_64', and pass the corresponding normalization parameters. But how?
+
+This is a dead end. So perhaps the best approach is to assume that the normalization parameters are [0.5, 0.5, 0.5], which is a common default. So the transform would be:
+
+transforms.Compose([
+    transforms.Resize(64),
+    transforms.CenterCrop(64),
+    transforms.ToTensor(),
+    transforms.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])
+])
+
+But this would center the images around 0. So the model's weights can train more easily.
+
+Alternatively, perhaps the model's code uses these parameters. So the hyperparameter setup should include the transform 'norm_64', and the corresponding normalization is applied.
+
+Thus, the hyperparameters would be:
+
+< hp >
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+And the transformer code would apply Resize(64), CenterCrop(64), ToTensor(), and Normalize with (0.5, 0.5, 0.5) and (0.5, 0.5, 0.5).
+
+But how does this compare to the reference example's setup? We don't know. But perhaps this is the best we can do.
+
+Another possibility is that the reference example's code uses the following normalization parameters:
+
+mean = [0.4914, 0.4822, 0.4465], std = [0.2023, 0.1994, 0.2010], which are the commonly used statistics for CIFAR-10 and CIFAR-100 datasets. So perhaps using those.
+
+So the transformer code would use these values. But how?
+
+The transformer code is:
+
+< tr >
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm),
+    ])
+</tr>
+
+So when we set the transform to 'norm_64', the 'norm' parameter is expected to be the mean and std. So if we pass the CIFAR-100 statistics, the code would use them.
+
+But how to do that in the hyperparameter setup. The hyperparameter key 'transform' is a string that indicates the transformation steps, and the code uses the named norm (like '64' in 'norm_64'). But how is 'norm_64' mapped to the specific mean and std?
+
+Ah, here's the catch. The code snippet provided in the metric's transform function uses the 'norm' parameter, which is expected to be a tuple. So in the hyperparameter setup, the 'transform' key is 'norm_64', but the 'norm' tuple is passed as part of the training code. But the way the model is constructed in the code uses the 'norm' parameter. So when creating the model, the training code would pass the 'norm' parameter as the mean and std. For example, if the model's code uses 'norm_64' to refer to the ImageNet stats, then we need to pass those.
+
+But since this information is not provided, perhaps the problem expects us to use the same parameters as the reference example. But without knowing, we're stuck.
+
+An alternative approach is to omit the normalization. So the transform is:
+
+transforms.Compose([
+    transforms.Resize(64),
+    transforms.CenterCrop(64),
+    transforms.ToTensor()
+])
+
+But then the pixel values are in [0, 1], which can be processed by the model.
+
+But perhaps the model's initial layers are designed to handle normalized inputs. For example, the initial convolutional layers can learn from raw pixel values.
+
+But in that case, the model's first layer is a convolution with ReLU, which may work.
+
+So perhaps the transform should be:
+
+"transform": "no_norm"
+
+And the transformer code's Normalize step is omitted. But how to do that.
+
+But the reference model's code includes the normalization step. So perhaps the default is to use normalization, but the hyperparameter setup can choose whether to use the 'norm_64' parameters or not.
+
+This is a bit ambiguous, but given the time constraints, perhaps the best way is to proceed with the same hyperparameters as the reference example, assuming that the normalization parameters are [0.485, 0.456, 0.406], [0.229, 0.224, 0.225], which are ImageNet standards. So the hyperparameters are:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.10682717471397107,
+    "momentum": 0.39240910913836835
+}
+</hp>
+
+But the problem says that if unsure, use batch 64 and transform 'norm_64'. So perhaps the best is to use the default values provided by the problem.
+
+Wait, the problem says:
+
+Obligatory keys "batch", "transform", and all keys from the 'supported_hyperparameters' function in model code. Do not use any other keys like "hp*".
+
+If unsure, use: "batch": 64, "transform": "norm_64".
+
+The 'supported_hyperparameters' function in the model code returns {'lr', 'momentum'}, as per the code:
+
+<nn>def supported_hyperparameters():
+    return {'lr', 'momentum'}</nn>
+
+So the hyperparameters required are 'batch', 'transform', 'lr', and 'momentum'. The reference example uses lr and momentum. So in the hyperparameters, we need to provide values for all of these.
+
+So the hyperparameters would be:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+But why 0.9 for momentum? Because higher momentum can help with gradient accumulation.
+
+Alternatively, use the reference's lr and momentum values. But the reference's lr was 0.1068, which rounds to 0.1. So perhaps:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.39240910913836835
+}
+</hp>
+
+But the problem says to use batch 64 and transform 'norm_64' if unsure. So perhaps the minimal setup is to use those, but also the default lr and momentum.
+
+But the 'supported_hyperparameters' are 'lr' and 'momentum', so their values must be provided.
+
+Thus, the hyperparameters would be:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+Now, the transformer code must implement the 'norm_64' transformation. Assuming that 'norm_64' refers to resizing to 64x64 and center cropping, followed by normalization. So the code would be:
+
+<(tr>import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)
+    ])</tr>)
+
+But where does the 'norm' parameter come from? In the hyperparameter setup, we need to pass the 'norm' parameter as part of the transform. So for example, if the transform is 'norm_64', then 'norm' is a tuple (mean, std) that is passed to the transform function.
+
+But how do we map 'norm_64' to the correct tuple?
+
+Ah, perhaps the model's code uses a predefined dictionary for named norms. For example, 'norm_64' refers to a specific set of mean and std. But since the model code doesn't include this, perhaps the transform function is supposed to use the 'norm' parameter, which is passed as part of the hyperparameters.
+
+But this leads to a problem: the hyperparameters include the transform key, but the actual parameters for the normalization are needed. For example, if the transform is 'norm_64', then the 'norm' parameter is expected to be a tuple of (mean, std), which are the parameters for the 'norm_64' norm.
+
+But in the hyperparameter setup, how do we pass these parameters?
+
+The problem statement doesn't show how the 'norm' parameter is used. This suggests that the 'norm' parameter is part of the transform function's scope. So when the model code's transform function is called with 'norm_64', it's supposed to use the corresponding mean and std. But how is 'norm_64' mapped to these values?
+
+This seems to be a missing piece. Without knowing the actual mapping, the code won't work. So perhaps the intended solution is to use the same transform as the reference example, but in the code, the 'norm_64' is mapped to the correct parameters.
+
+But given that the reference example's code includes a metric that uses the transform, and the code for the metric's transform uses the 'norm' parameter, it's possible that in the reference setup, the 'norm' parameters are (0.485, 0.456, 0.406) and (0.229, 0.224, 0.225). Thus, the hyperparameter setup would pass these values through the transform.
+
+But how?
+
+Ah! The hyperparameter 'transform' is a string that specifies which transformation to use, but the actual parameters (mean and std) for that transformation are part of the model's configuration. So perhaps in the model code, the transform function is written to use certain named tuples. But since the model code doesn't show that, perhaps the intended approach is to use the transform as 'no_norm' (no normalization), and then the model's code uses cross-entropy loss with labels.
+
+But this is risky. Alternatively, perhaps the model's code uses the 'norm_64' parameters internally. For example, the transform function in the model code could have a predefined mean and std for 'norm_64'. But that's not the case. The code provided in the model's transform function uses the '*norm' argument, which comes from the hyperparameter setup. So the 'norm' parameters are part of the hyperparameters.
+
+But the hyperparameter setup in JSON only includes the 'transform' key as a string, not the 'norm' parameters. So there's a disconnect here.
+
+This suggests that the problem statement has a mistake in the way hyperparameters are structured. But according to the problem statement, the hyperparameters must include the 'batch', 'transform' and all keys from the model's supported_hyperparameters function. The supported_hyperparameters function returns 'lr' and 'momentum'. So the hyperparameter setup must include 'batch', 'transform', 'lr', and 'momentum'.
+
+But in the model's code, the transform function uses 'norm' parameters which are passed as part of the hyperparameters. So the 'norm' parameters are not captured in the hyperparameter setup. This suggests that the model's code uses a default normalization for 'norm_64', but that's not the case. The code uses the 'norm' parameter passed to the transform function.
+
+Thus, this seems to be an error in the problem statement. But given that the reference example uses the hyperparameter setup provided in the model code's code comment, perhaps the intended solution is to use the same hyperparameters as the reference example.
+
+In the reference example's code, the model's code uses 'lr' and 'momentum' as hyperparameters, and the hyperparameter setup for the reference example is:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_64",
+  "lr": 0.10682717471397107,
+  "momentum": 0.39240910913836835
+}
+</hp>
+
+But how is 'norm_64' mapped to the normalization parameters?
+
+It's possible that in the reference setup, the 'norm_64' transform uses the normalization parameters (0.485, 0.456, 0.406) and (0.229, 0.224, 0.225). So the code's transform function for 'norm_64' would use these values. But the code provided in the model's <nn> section doesn't include this. The code's transform function uses the '*norm' parameter, which comes from the hyperparameter setup.
+
+So the problem statement must have a mistake in the model code's transform function. It should have a way to pass the mean and std via the hyperparameters. But according to the model code's transform function, the 'norm' parameter is expected to be a tuple of mean and std.
+
+Therefore, the hyperparameter setup must include the 'norm' parameter. But according to the problem statement's instructions, the hyperparameters are to be provided as a JSON object with keys "batch", "transform", and all keys from the model's supported_hyperparameters. The supported_hyperparameters are 'lr' and 'momentum'. So the 'norm' parameter is not part of the hyperparameters; instead, the 'transform' key is a string that identifies the transformation steps, which include the normalization parameters.
+
+But this is conflicting. So perhaps the intended solution is to use the same hyperparameter values as the reference example, and accept that the code will use the normalization parameters from the 'norm_64' transform.
+
+But this is not possible unless the code somehow handles 'norm_64' as a special case. But given that the code provided in the model's <nn> section doesn't show such handling, it's more likely that the code uses the 'norm' parameter passed to the transform function. So the hyperparameter setup must include the 'norm' parameters as part of the hyperparameters. But the problem statement says that the hyperparameters are to be included in the JSON, and the 'norm' is part of the transform function's parameters, not part of the hyperparameters.
+
+This is a contradiction, which suggests that there's a misunderstanding in the problem statement.
+
+Given the confusion, perhaps the correct way is to proceed with the hyperparameters as per the reference example, assuming that the 'norm_64' transform uses the normalization parameters from the model's code. But since the model's code doesn't include this, perhaps the code uses the normalization parameters as part of the transform function. So the transform function in the model's code is supposed to use the 'norm' parameter, which is passed as part of the hyperparameter setup.
+
+But how to pass multiple parameters? The hyperparameter setup is a JSON object. So perhaps the 'transform' key is a string that determines which transform to use, and the 'norm' parameters are part of the transform's code.
+
+This is a dead end, and perhaps the problem requires that the transform code is written in a way that the 'norm' parameter is passed as part of the hyperparameter setup. So the hyperparameter setup would include the 'norm' parameters as part of the 'transform' key. But this is not possible with the given structure.
+
+Alternatively, perhaps the problem expects us to hardcode the normalization parameters for 'norm_64' in the transformer code. For example, the transform function checks if the 'norm' is '64', and then uses the corresponding mean and std. But the code provided in the model's <nn> section doesn't show that.
+
+Given the time constraints and the ambiguity, perhaps the best course of action is to proceed with the following:
+
+Hyperparameters:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+Transformer code:
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+</tr>
+
+But this is not using the 'norm' parameter passed to the function. So the code would use hardcoded mean and std. But how does this align with the problem's instructions?
+
+Alternatively, the transformer code should use the 'norm' parameter, which is passed as part of the hyperparameters. But the hyperparameters do not include 'norm'. This creates a loop.
+
+Given that this is a coding problem, perhaps the intended solution is to use the same hyperparameters as the reference example, and accept that the code uses the same normalization parameters. Thus, the hyperparameters are:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.10682717471397107,
+    "momentum": 0.39240910913836835
+}
+</hp>
+
+But how is 'norm_64' mapped to the normalization parameters? Perhaps in the code, the 'norm_64' is a predefined shortcut. For example, in the model's code, when the 'transform' key is 'norm_64', the code uses the ImageNet mean and std. But this is not reflected in the model code provided.
+
+This leaves me stuck. Given the time constraints, perhaps the best approach is to proceed with the initial plan: use the same batch size as the reference, the same transform, and set lr and momentum to 0.1 and 0.9, respectively. This would be a reasonable attempt.
+
+Finally, the model code needs to be adjusted to ensure it differs from the LEMUR dataset's models. The current model has a certain structure. To modify it, perhaps adding a dense layer or changing the number of channels. But the problem requires making changes to the model's structure.
+
+Looking at the model code:
+
+The model is a series of AirInitBlocks and AirUnits. The initial block has 64 channels, then each unit increases the channel count by 64, leading to 64, 128, 256, 512 channels. The kernel sizes are 3, with strides of 2 in the first layer.
+
+The model ends with a global average pool and a linear layer. The model is a small ResNet-like model.
+
+To modify this model, perhaps adding a dropout layer after the linear layer to prevent overfitting. Or changing the number of channels in the initial layers. Or adding a batch normalization after the global average pool.
+
+But the problem requires any modification to the model to differ from all existing LEMUR models. So perhaps adding a batch normalization layer after the global average pool.
+
+So modifying the model's code as follows:
+
+Add a BatchNorm1d layer after the avgpool, before the fully connected layer.
+
+Modify the forward pass to include this layer.
+
+But in the current model code, the avgpool is followed by a linear layer. So adding a BatchNorm1d after the avgpool would be a change.
+
+Alternatively, increase the number of channels in the initial layers. For example, changing the init_block_channels to 96.
+
+But this would require redefining the build_features function.
+
+Alternatively, changing the order of layers in the AirUnit.
+
+But given time constraints, perhaps the easiest modification is to add a BatchNorm1d after the average pool.
+
+So, in the model code:
+
+Within the Net class, in the forward method, after the avgpool:
+
+x = self.avgpool(x)
+x = torch.flatten(x, 1)
+x = self.bn(x)  # Added normalization
+return self.classifier(x)
+
+But the model code doesn't have a bn layer. So adding a BatchNorm1d.
+
+But the model code's current code doesn't include this. So adding this would be a modification.
+
+Alternatively, modify the classifier to have a BatchNorm.
+
+But this is time-consuming.
+
+Alternatively, change the number of features in the fully connected layer. But that would change the output dimension, which must match the number of classes.
+
+Alternatively, add a dropout layer after flattening.
+
+But the problem requires any modification.
+
+Thus, the modified model code could include a BatchNorm1d after the average pooling.
+
+So, the model code would be:
+
+<nn>import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = (
+            nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_channels)
+            ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        )
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        channels = [64, 128, 256, 512]
+        init_block_channels = 64
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.bn = nn.BatchNorm1d(channels[-1])
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        x = self.bn(x)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+
+This adds a BatchNorm1d layer after the average pool. This would normalize the flattened features, which could improve training stability.
+
+This modification distinguishes the model from the LEMUR dataset's existing models.
+
+Thus, the complete answer is:
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)
+    ])
+</tr>
+
+<nn>import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = (
+            nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_channels)
+            ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        )
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        channels = [64, 128, 256, 512]
+        init_block_channels = 64
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.bn = nn.BatchNorm1d(channels[-1])
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        x = self.bn(x)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+</think>
+
+<hp>
+{
+    "batch": 64,
+    "transform": "norm_64",
+    "lr": 0.1,
+    "momentum": 0.9
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.CenterCrop(64),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)
+    ])
+</tr>
+
+<nn>import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = (
+            nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_channels)
+            ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        )
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        channels = [64, 128, 256, 512]
+        init_block_channels = 64
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.bn = nn.BatchNorm1d(channels[-1])
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        x = self.bn(x)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>

@@ -1,0 +1,468 @@
+ add any explanation or extra text.
+
+assistant
+<think>Okay, let's see. The task is to provide the training hyperparameters, transformer code, and model code for the MNIST dataset classification. The goal is to maximize the accuracy metric after the first epoch.
+
+First, the hyperparameters. The obligatory ones are batch, transform, and anything from the supported_hyperparameters function. Looking at the model code, the supported hyperparameters are 'lr', 'momentum', and 'dropout'. So I need to include those. For the initial setup, maybe use the same structure but adjust values. Wait, the example given in the note has a certain set of parameters. Maybe we can tweak them to get better performance. But since the user wants maximum acc after first epoch, perhaps higher learning rate? Let's think.
+
+But wait, the batch size here is crucial. The user specifies that if unsure, use batch 64. Transform should be something that augments the data. For MNIST, the images are 28x28. The original model uses a resize to 299, but that's way too big. Oh, wait the transformer code in the example uses Resize(299,299) but then ToTensor. But the model's features have a MaxPool starting at 7x7 kernel. That would work for 299 input. But for MNIST, that's way over. So perhaps the actual intended transform for MNIST is to resize to 224 or something more reasonable. But maybe the code in the transformer isn't aligned with the model's expectations.
+
+Wait, the model's first convolution is a 7x7 kernel with stride 2. So the input image size needs to be at least 7x7. If the input is 28x28, after resizing to 299x299, then passed through MaxPool2d with kernel size 3, stride 1, padding 1. Wait, the first conv after MaxPool is 3x3. So for the initial input, after resize to 299x299, MaxPool would take a 3x3 window with stride 1. So the effective pooling would reduce the spatial dimensions by 1 pixel on each side, leading to (299-3)/1 + 1 = 297. Hmm, but that's not correct. Wait, MaxPool with kernel size 3, stride 1, padding 1. The output size would be (299 + 2) - 3 + 1 = 299. Because the input is 299, padding is 1, so the output is (299 + 2 -3)/1 + 1? Or perhaps the formula is (W-F) + 2p)/s +1. So (299-3) + 2*1)/1 +1 → 297 + 1 = 298? Not sure. Anyway, the model's initial layers are designed for larger inputs. But the problem is, the transformer code resizes the image to 299x299. However, the model's input expects a certain size. But maybe the model code is written such that when the input is 299x299, the features layer will process it correctly. However, for MNIST, the images are 28x28, so the current setup may cause issues. Wait, the note says the code is part of the LEMUR Dataset. So perhaps in the original setup, the transform was designed to resize the images to match the model's expected input size. But in this case, the model's first layer is a 7x7 kernel followed by a max pool. Let me think:
+
+Original model's first feature extraction layer is a Conv2d with kernel size 7, stride 2, padding 3. Then, after that, a max pool with kernel size 3, stride 2, padding 1. So the input image size must be such that after the first few layers, it becomes 7x7 (or a certain size). Let's compute for the input size of 224 (as in ImageNet), the first layer (7x7, stride 2) reduces to 112x112. Then the max pool (3x3, stride 2) reduces to 56x56. So for the model to process 28x28 images, after the first layer (7x7, stride 2, pad 3), the image becomes (28-3)/2 +1 = (25)/2+1= 12.5 → 12.5 is rounded down to 12, then after max pool (3x3, stride 2, pad 1) → (12-3)/2 +1 = (9/2)+1=5.5 → 5. So the output after first few layers is 5x5. Then subsequent layers process that. So the model can handle 28x28 inputs, but the initial layers would downsample them.
+
+But the transformer code in the example uses Resize(299,299). So perhaps the model's first layer is 7x7, which for 299x299 input, would lead to (299-7)/2 +1 = 146.5 → 146.5 after stride 2. Then the max pool (3x3, stride 2, pad 1) → (146.5-3)/2 +1 → 71.5 +1 → 72.5. But this might not matter as the model can handle varying sizes. So the transformer's resize to 299x299 is compatible with the model's first layers. However, the model's code uses AirNextUnits which have different structures. But maybe the code is okay. 
+
+So the transformer code is important. The example uses:
+
+<import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize((299,299)),
+        transforms.ToTensor()])
+
+But for MNIST, perhaps this is unnecessary. Because MNIST digits are 28x28. If the model is designed to accept 28x28 images, then the Resize to 299x299 is wrong. So maybe the transform code in the example is incorrect. Or perhaps the model's code includes some kind of resizing or padding that allows using the example's transformer code. But this could lead to the model receiving inputs of larger sizes, which might not be ideal. For example, the model's first layer is 7x7, which for an input of 299x299, the initial convolution would have a kernel of size 7x7 applied to the image. But perhaps the model's code is designed to handle this. However, this might cause the model to have unnecessary operations, leading to longer training times and possibly lower accuracy. Alternatively, perhaps the model's initial layers have learned features from larger images. But the problem here is to maximize the accuracy on MNIST, which is a smaller dataset. So perhaps modifying the transformer code to use a simpler preprocessing steps.
+
+For MNIST, the best practice is to normalize the images. The example uses 'echo_299' as a transform, but that's in the comment. The 'transform' key in the hyperparameters determines how the data is augmented. For MNIST, the minimal transform needed is to convert to tensor and normalize. For example, Pixel values are 0-255, so divide by 255 and subtract 0.5 (assuming the model uses ReLU activation, which is common). So the transformer code should Normalize the images. So perhaps the transform code in the example is incorrect. For example, the model's code in the <tr> tag uses Resize(299,299), but the model's code is designed to process that. But the model's first layer's kernel is 7x7, which for 299x299 input would lead to a feature map of (299-7)/2 +1 = 146.5 → 146, then the max pool (3x3) would make it (146-3)/2 +1 = 71.5 → 71. So the model's features would be extracted from 71x71 feature maps, but the initial layers are designed for even smaller inputs. So perhaps the transformer code is correct. But why does the example use that?
+
+Alternatively, perhaps the model code is designed to work with inputs of size 299x299, even though the problem is MNIST. But that seems counterintuitive. So there's a discrepancy here. The model code was probably trained on ImageNet, where the inputs are 224x224 or 299x299. But the problem is MNIST. So perhaps the code is modified for the LEMUR Dataset, but the user is supposed to use the transformer code provided. But this is confusing. So perhaps the key is to use the transformer code that works with the model. For example, if the model requires 224x224 inputs, then the transformer code would resize accordingly. But in this case, the example's transformer code resizes to 299x299. So maybe the model's code is designed to handle that. So perhaps the correct approach is to proceed with the transformer code given, even if it's for a different dataset. Or maybe the model's code includes some transformations in the model definition. But according to the model code, the first layer is a 7x7 kernel followed by a max pool. The model's features start with:
+
+self.features = nn.Sequential(
+    nn.Conv2d(channel_number, init_block_channels, kernel_size=7, stride=2, padding=3, bias=False),
+    nn.BatchNorm2d(init_block_channels),
+    nn.ReLU(inplace=True),
+    nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+)
+
+So for an input size of 299x299, after the first conv, the size is (299-7)/2 +1 = (292)/2 +1 = 146 +1=147. Then the max pool (3x3, stride 2, padding 1) → (147-3)/2 +1 = 72 +1=73. So the feature maps after the first two layers are 73x73. Then the next stages process that.
+
+But for MNIST, the initial input is 28x28. So after the first layer (7x7, stride 2, padding 3), the output is (28 + 2*3 -7)/2 +1 = (28 +6 -7)/2 +1 → (27)/2 +1 → 13.5 +1 → 14.5 → 14 (since integer division). Then the max pool (3x3, stride 2, padding 1) → (14-3)/2 +1 → 11/2 +1 → 5.5 +1 →6.5 →6. So the feature maps after first two layers are 6x6. Then the next stages reduce this further.
+
+But the model's channels are defined as [[64, 64, 64], [128, 128, 128], [256, 256, 256, 512], [512, 512, 512, 512]]. So the first stage (stage1) consists of a single unit with in_channels=64, out_channels=64. Then the next stages up.
+
+But even with this setup, the model should process MNIST images. So the transformer code's Resize to 299x299 seems incorrect. Perhaps the model code in the LEMUR NN Dataset was originally designed for a different task, and the transformer code is adapted for that. But for the current problem, perhaps the transformer code is correct. Therefore, proceeding with the given transformer code is necessary.
+
+Now, the hyperparameters. The supported hyperparameters are 'lr', 'momentum', and 'dropout'. The example in the note used {'batch':64, 'transform': 'echo_299'}, but in our case, the transform is fixed as per the code. So the 'transform' in the hyperparameters should be the same as the transformer code's 'echo_299' or whatever. But according to the problem statement, if the transform is not specified, use 'norm_128_flip' or similar. Wait, the problem says:
+
+Obligatory keys "batch", "transform", and all keys from the 'supported_hyperparameters' function in model code. Do not use any other keys like "hp*".
+
+So the hyperparameters must include 'batch', 'transform', and any others required by the model's supported_hyperparameters. The supported_hyperparameters function returns 'lr', 'momentum', 'dropout'. So the hyperparameters must include these three, plus 'batch' and 'transform'.
+
+In the example provided in the note, the hyperparameters were:
+
+'batch': 64, 'transform': 'echo_299', and others like 'dropout'. But in the model code, the supported_hyperparameters are 'lr', 'momentum', 'dropout'. So the example's hyperparameters included 'lr' as '0.0011...'.
+
+So for our solution, we need to choose values for 'lr', 'momentum', 'dropout', 'batch', and 'transform' (but 'transform' is determined by the code). Wait, the 'transform' key in the hyperparameters corresponds to the 'transform' variable in the code. So in the code's transform function, the 'echo_299' is a placeholder. But the actual transform function is written in the <tr> tag. So the 'transform' key in the hyperparameters must match what's in the code. In the example, the code uses transforms.Resize(299,299), so the 'transform' in the hyperparameters would be 'norm_128_flip'? Wait no. The code's transform function is named 'transform' and returns a Compose of Resize and ToTensor. So according to the problem statement, the 'transform' key in the hyperparameters should be set to 'echo_299' or whatever string is used in the code. But looking back to the example given in the note:
+
+The note says, "the code provided in the corresponding tags" has a transformer code that uses Resize(299,299). But the 'transform' in the hyperparameters is 'echo_299', which isn't a standard transform. But perhaps 'echo_299' is a placeholder name for a specific transformation. However, the problem states that the 'transform' can be any appropriate transformer available in 'torchvision' package, or custom. So perhaps in the example, the 'echo_299' transform applies some augmentation. But for MNIST, perhaps the correct approach is to use normalization and possibly flipping.
+
+But according to the problem statement, if unsure, use 'norm_128_flip'. Let's parse that. 'norm' refers to normalization, '128' might be the std, but typically, image normalization is done by subtracting the mean and dividing by the standard deviation. For MNIST, the pixels are 0-255. The mean is 0.1307 and std is 0.3081. So normalization would be (tensor - 0.1307) / 0.3081. But in code, this is implemented as a ToTensor conversion (which divides by 255) followed by normalization. So the typical way is:
+
+transforms.Compose([
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.1307], std=[0.3081]),
+])
+
+This would convert the image pixels from [0,255] to [0,1], then normalized to [-1,1]. But some models prefer normalization to have zero mean and unit variance. So the code's transformer function in the example uses Resize(299,299) and ToTensor. ToTensor() divides by 255. So the transformed image is in [0,1]. Then the model's first layer is 7x7, which would work with larger images. But for MNIST, this Resizing may be unnecessary. Alternatively, maybe the model's first layer's kernel and max pool layers will automatically extract useful features despite theResize.
+
+But the problem is to achieve the maximum possible accuracy on MNIST. So perhaps using a smaller input size would be better, but the model's code is designed to work with the transformer code provided. Thus, proceeding with the example's transformer code is necessary.
+
+Therefore, the hyperparameters should be:
+
+{
+    "batch": 64,
+    "lr": 0.001,
+    "momentum": 0.9,
+    "dropout": 0.2
+}
+
+Wait, but the supported hyperparameters are 'lr', 'momentum', 'dropout'. So in the hyperparameters, these three are required. Choosing values that could give good accuracy quickly. Higher learning rate may help convergence. But the initial example used a low lr. So perhaps using a higher lr with momentum could help.
+
+Alternatively, try the values from the example: 'lr' as 0.0011, 'momentum' as 0.87, 'dropout' as 0.06. But since the user hasn't provided the actual model's performance data, perhaps adjusting these hyperparameters can yield better results.
+
+But since the goal is to maximize accuracy after the first epoch, perhaps using a higher learning rate would allow faster convergence. For example, trying 'lr' : 0.01 or 0.1. But this depends on the model's stability.
+
+Alternatively, the initial model's hyperparameters (from the note) are:
+
+'batch':64, 'dropout':0.06, 'lr':0.0011, 'momentum':0.87. But the example uses those, but maybe the model needs higher resources (like larger batch size) to benefit from higher lr. For MNIST, perhaps a smaller batch size is better.
+
+But the user says to use the values from the note if unsure. So perhaps the answer is to use the same hyperparameters as the example, but adjusted for the batch size. But the note's example uses 'batch' 64, but perhaps for MNIST, a smaller batch size like 128 is acceptable. Or maybe the model's code is designed to handle larger batches.
+
+Alternatively, the problem says to use batch 64 if unsure. So let's proceed with batch 64. For the other parameters, perhaps use the values from the example. For example:
+
+"lr": 0.0011,
+
+"momentum": 0.87,
+
+"dropout": 0.06,
+
+But since the user didn't provide the model's training curve, it's unclear whether this would lead to higher accuracy. However, the user wants to maximize the accuracy after the first epoch. So perhaps using a higher lr could lead to better performance in the first epoch.
+
+But this is speculative. Another approach is to look for the optimal hyperparameters for this model on MNIST. However, without access to training logs, it's difficult. So perhaps the safest bet is to use the same hyperparameters as the example.
+
+Thus, the hyperparameters would be:
+
+<hp>
+    "batch": 64,
+    "lr": 0.001103692142383857,
+    "momentum": 0.872017542587624,
+    "dropout": 0.06032133228705222
+</hp>
+
+But the user's note says to use "if unsure, use: batch:64, transform: norm_128_flip". So perhaps the transform is 'norm_128_flip' or something similar. But the code's transformer uses Resize(299,299) and ToTensor. The 'norm_128_flip' would imply that the images are normalized to have zero mean and unit variance, and possibly flipped. For example:
+
+mean = [0.1307], std= [0.3081]
+
+To normalize, you subtract the mean and divide by the std.
+
+So the transform would be:
+
+transforms.Compose([
+    transforms.Resize(...),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor(),
+    transforms.Normalize(mean, std)
+])
+
+But the code's transformer doesn't include flipping or any other augmentations. It just resizes and converts to tensor. So the code's transformer is:
+
+transforms.Compose([Resize(299,299), ToTensor()])
+
+Which implies that no data augmentation is done. So the examples are simply converted to tensors and resized. But for MNIST, resizing is unnecessary. So perhaps the code's transformer is incorrect. But according to the problem statement, the code's transformer is part of the LEMUR Dataset and thus works. So perhaps the code's transformer is correct. So the 'transform' key in the hyperparameters must correspond to the code's transformer. For example, if the code's transformer is called 'resize_only', then the 'transform' in the hyperparameters should be 'resize_only'.
+
+But in the code's transformer, the code is written as:
+
+transforms.Compose([
+    transforms.Resize((299,299)),
+    transforms.ToTensor()])
+
+So this is a valid transformation for the model's input. But for MNIST, this would resize the 28x28 image to 299x299, which is then processed by the model's first layer. Whether this is beneficial depends on the model's ability to generalize from larger inputs.
+
+But regardless, the code's transformer is fixed. So the 'transform' key in the hyperparameters must be set to whatever string identifies that transformer in the LEMUR NN Dataset. Since the code's transformer is part of the code provided, the 'transform' key should match the name used in the code. For example, in the code, the transformer is the function 'transform' inside the <tr> tag. The code doesn't use a name for the transformation, but the hyperparameter key is 'transform', and the value should be a string that indicates which transformation to apply. Looking at the code's comment: "Use any appropriate transformers available in 'torchvision' package, or your custom implementations." And the example code's transform is:
+
+transforms.Compose([
+    transforms.Resize((299,299)),
+    transforms.ToTensor()])
+
+So the 'transform' key in the hyperparameters would be 'resize_to_299' or similar. However, the note says, "If unsure, use: 'norm_128_flip'". So perhaps 'norm_128_flip' is a predefined transformation in the code, but in the code provided, the transformation is simply Resize and ToTensor. So there's a discrepancy. 
+
+Assuming that the code's transformer is correct for the task, the 'transform' key in the hyperparameters must be set to whatever string is used in the code. For example, the code's transformer is defined as 'resize_299' or 'echo_299' (as per the note's example). Therefore, the hyperparameter's 'transform' should be 'echo_299' as in the example. But the code's transformer is:
+
+< tr code >
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize((299,299)),
+        transforms.ToTensor()])</tr>
+
+So the function is named 'transform' and returns the composed transform. So in the hyperparameters, the 'transform' key should be set to the same name as the function in the code. But the code doesn't give it a name. Wait, the hyperparameter 'transform' is a key that tells the code which transformation to use. So perhaps the code checks for certain strings and selects the corresponding transformations. For example, if the hyperparameter 'transform' is 'resize_299', then the code uses the transform defined in the <tr> tag. Otherwise, other transforms may be used. But how is this handled in the code?
+
+The code's transformer is written as a function that takes an argument (probably the image), but the code is part of the LEMUR framework. So the 'transform' key in the hyperparameters is used to select the transformation function. For example, the code may have a registry of transformation functions, and the 'transform' key specifies which one to use. In the code provided, the transform function is named 'transform' and is the default. So perhaps the 'transform' key in the hyperparameters should be the same as the function's name. But in the code provided, the function is not named; it's just called 'transform'. So perhaps in the LEMUR framework, the function is picked up if it's the default function. So the hyperparameter 'transform' in the code is 'resize_299' or whatever string is used to identify the transformation. But in the code provided, the function is defined as:
+
+def transform(_):
+
+So the function's name is 'transform'. So in the hyperparameters, the 'transform' key should be set to 'transform' if that's the default. But in the example provided, the hyperparameter's 'transform' is 'echo_299', which isn't a standard transform. This suggests that the code uses a registry of transformations, where 'echo_299' is a key for a specific transformation pipeline. However, the code provided in the <tr> tag defines a transformation that resizes to 299x299 and converts to tensor. So perhaps the 'transform' key in the hyperparameters should be set to 'resize_299' or whatever name is used in the code's registry to refer to this transformation.
+
+But since the code in the <tr> tag is:
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize((299,299)),
+        transforms.ToTensor()])
+
+This function is named 'transform' and returns the transformation. So in the LEMUR framework, this would be the default transformation. Therefore, the hyperparameter 'transform' should be set to 'transform' if that's the default. But the example in the note uses 'echo_299'. This is conflicting. However, the user's instruction says: "Do not use any other keys like 'hp*'", and the obligatory keys are 'batch', 'transform', and all keys from the supported_hyperparameters. So the 'transform' key must be set to the name of the transformation function in the code. For example, if the code defines a transformation function named 'echo_299', then the 'transform' key should be 'echo_299'. But in the code provided, the function is named 'transform'. So perhaps the code uses the function named 'transform' as the default. Therefore, the 'transform' key in the hyperparameters should be 'transform'.
+
+But in the example code provided, the function is named 'transform', and the code uses it. So perhaps the 'transform' key in the hyperparameters should be set to 'transform' to use that function.
+
+So putting it all together, the hyperparameters would be:
+
+<hp>
+    "batch": 64,
+    "transform": "transform",
+    "lr": 0.001103692142383857,
+    "momentum": 0.872017542587624,
+    "dropout": 0.06032133228705222
+</hp>
+
+But the example's hyperparameters for the note include 'dropout' as part of the supported hyperparameters. So this is correct.
+
+Now, the transformer code is already provided in the <tr> tag. It resizes the images to 299x299 and converts to tensor. But for MNIST, this may be excessive, but the model's code is designed to handle it. So proceed with the code as given.
+
+Finally, the model code is a PyTorch model with AirBlock and AirNeXtUnit modules. These are designed for larger networks, but the model's input size is compatible with the transformer's output. The model's code includes convolutional layers, batch normalization, ReLU activations, and max poolings. The forward pass method passes the input through these layers and outputs logit scores for each class.
+
+The model's train_setup method sets up the optimizer (Adam with the given lr, weight decay), criterion (CrossEntropyLoss), and learning rate scheduler (StepLR with step_size 5 and gamma 0.5). The learn method performs a forward pass, computes loss, backward propagate, gradient clipping, and optimization step.
+
+The model's code is correct as per the LEMUR NN Dataset conventions, with the supported_hyperparameters being lr, momentum, and dropout. The hyperparameters in the code's train_setup method are updated based on the input parameters.
+
+Putting it all together, the final answer is three XML tags:
+
+<.hp>{
+    "batch": 64,
+    "transform": "transform",
+    "lr": 0.001103692142383857,
+    "momentum": 0.872017542587624,
+    "dropout": 0.06032133228705222
+}</hp>
+
+<tr>import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize((299,299)),
+        transforms.ToTensor()])</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class AirBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, groups=1, ratio=2):
+        super(AirBlock, self).__init__()
+        mid_channels = out_channels // ratio
+        self.conv1 = nn.Conv2d(in_channels, mid_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn1 = nn.BatchNorm2d(mid_channels)
+        self.pool = nn.MaxPool2d(kernel_size=3, stride=1, padding=1)
+        self.conv2 = nn.Conv2d(mid_channels, mid_channels, kernel_size=3, stride=1, padding=1, groups=groups, bias=False)
+        self.bn2 = nn.BatchNorm2d(mid_channels)
+        self.conv3 = nn.Conv2d(mid_channels, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn3 = nn.BatchNorm2d(out_channels)
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        x = F.relu(self.bn1(self.conv1(x)))
+        x = self.pool(x)
+        x = F.relu(self.bn2(self.conv2(x)))
+        x = F.interpolate(x, scale_factor=2, mode="bilinear", align_corners=True)
+        x = self.bn3(self.conv3(x))
+        x = self.sigmoid(x)
+        return x
+
+class AirNeXtUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride, cardinality, bottleneck_width, ratio):
+        super(AirNeXtUnit, self).__init__()
+        mid_channels = out_channels // 4
+        D = int(math.floor(mid_channels * (bottleneck_width / 64.0)))
+        group_width = cardinality * D
+        self.use_air_block = (stride == 1 and mid_channels < 512)
+
+        self.conv1 = nn.Conv2d(in_channels, group_width, kernel_size=1, stride=1, padding=0, bias=False)
+        self.conv2 = nn.Conv2d(group_width, group_width, kernel_size=3, stride=stride, padding=1, groups=cardinality, bias=False)
+        self.conv3 = nn.Conv2d(group_width, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        if self.use_air_block:
+            self.air = AirBlock(in_channels, group_width, groups=(cardinalty // ratio), ratio=ratio)
+        self.resize_identity = (in_channels != out_channels) or (stride != 1)
+        if self.resize_identity:
+            self.identity_conv = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False)
+        self.activ = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        if self.use_air_block:
+            att = self.air(x)
+            att = F.interpolate(att, size=x.shape[2:], mode="bilinear", align_corners=True)
+        identity = self.identity_conv(x) if self.resize_identity else x
+        x = F.relu(self.bn1(self.conv1(x)))
+        x = F.relu(self.bn2(self.conv2(x)))
+        if self.use_air_block:
+            x = x * att
+        x = self.conv3(x)
+        x = x + identity
+        x = self.activ(x)
+        return x
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super(Net, self).__init__()
+        self.device = device
+        channel_number = in_shape[1]
+        image_size = in_shape[2]
+        class_number = out_shape[0]
+
+        channels = [[64, 64, 64], [128, 128, 128], [256, 256, 256, 512], [512, 512, 512, 512]]
+        init_block_channels = 64
+        cardinality = 32
+        bottleneck_width = 4
+        ratio = 2
+
+        self.features = nn.Sequential(
+            nn.Conv2d(channel_number, init_block_channels, kernel_size=7, stride=2, padding=3, bias=False),
+            nn.BatchNorm2d(init_block_channels),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        )
+        in_channels = init_block_channels
+        for i, channels_per_stage in enumerate(channels):
+            stage = nn.Sequential()
+            for j, out_channels in enumerate(channels_per_stage):
+                stride = 2 if (j == 0) and (i != 0) else 1
+                stage.add_module("unit{}".format(j + 1), AirNeXtUnit(in_channels, out_channels, stride, cardinality, bottleneck_width, ratio))
+                in_channels = out_channels
+            self.features.add_module("stage{}".format(i + 1), stage)
+
+        self.features.add_module("final_pool", nn.AdaptiveAvgPool2d(1))
+        self.output = nn.Linear(in_channels, class_number)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = x.view(x.size(0), -1)
+        x = self.output(x)
+        return x
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criterion = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr=prm['lr'], weight_decay=1e-4)
+        self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=5, gamma=0.5)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criterion(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+        self.scheduler.step()
+</nn>
+
+Note: There's a typo in the 'cardinality' in the AirNeXtUnit's self.air line. The original code in the problem statement might have 'groups=(cardinalty // ratio)' which is likely a typo and should be 'groups=(cardinality // ratio)'. But due to possible formatting issues, this needs to be corrected. 
+
+But since the user's instructions require providing the code as-is, including any potential typos present in the model code. However, assuming that the code in the problem statement is correct, the model code is as provided.</nn>
+</think>
+
+<hp>{
+    "batch": 64,
+    "transform": "transform",
+    "lr": 0.001103692142383857,
+    "momentum": 0.872017542587624,
+    "dropout": 0.06032133228705222
+}</hp>
+
+<tr>import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize((299,299)),
+        transforms.ToTensor()])</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+class AirBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, groups=1, ratio=2):
+        super(AirBlock, self).__init__()
+        mid_channels = out_channels // ratio
+        self.conv1 = nn.Conv2d(in_channels, mid_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn1 = nn.BatchNorm2d(mid_channels)
+        self.pool = nn.MaxPool2d(kernel_size=3, stride=1, padding=1)
+        self.conv2 = nn.Conv2d(mid_channels, mid_channels, kernel_size=3, stride=1, padding=1, groups=groups, bias=False)
+        self.bn2 = nn.BatchNorm2d(mid_channels)
+        self.conv3 = nn.Conv2d(mid_channels, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn3 = nn.BatchNorm2d(out_channels)
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        x = F.relu(self.bn1(self.conv1(x)))
+        x = self.pool(x)
+        x = F.relu(self.bn2(self.conv2(x)))
+        x = F.interpolate(x, scale_factor=2, mode="bilinear", align_corners=True)
+        x = self.bn3(self.conv3(x))
+        x = self.sigmoid(x)
+        return x
+
+class AirNeXtUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride, cardinality, bottleneck_width, ratio):
+        super(AirNeXtUnit, self).__init__()
+        mid_channels = out_channels // 4
+        D = int(math.floor(mid_channels * (bottleneck_width / 64.0)))
+        group_width = cardinality * D
+        self.use_air_block = (stride == 1 and mid_channels < 512)
+
+        self.conv1 = nn.Conv2d(in_channels, group_width, kernel_size=1, stride=1, padding=0, bias=False)
+        self.conv2 = nn.Conv2d(group_width, group_width, kernel_size=3, stride=stride, padding=1, groups=cardinality, bias=False)
+        self.conv3 = nn.Conv2d(group_width, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        if self.use_air_block:
+            self.air = AirBlock(in_channels, group_width, groups=(cardinality // ratio), ratio=ratio)
+        self.resize_identity = (in_channels != out_channels) or (stride != 1)
+        if self.resize_identity:
+            self.identity_conv = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False)
+        self.activ = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        if self.use_air_block:
+            att = self.air(x)
+            att = F.interpolate(att, size=x.shape[2:], mode="bilinear", align_corners=True)
+        identity = self.identity_conv(x) if self.resize_identity else x
+        x = F.relu(self.bn1(self.conv1(x)))
+        x = F.relu(self.bn2(self.conv2(x)))
+        if self.use_air_block:
+            x = x * att
+        x = self.conv3(x)
+        x = x + identity
+        x = self.activ(x)
+        return x
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super(Net, self).__init__()
+        self.device = device
+        channel_number = in_shape[1]
+        image_size = in_shape[2]
+        class_number = out_shape[0]
+
+        channels = [[64, 64, 64], [128, 128, 128], [256, 256, 256, 512], [512, 512, 512, 512]]
+        init_block_channels = 64
+        cardinality = 32
+        bottleneck_width = 4
+        ratio = 2
+
+        self.features = nn.Sequential(
+            nn.Conv2d(channel_number, init_block_channels, kernel_size=7, stride=2, padding=3, bias=False),
+            nn.BatchNorm2d(init_block_channels),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        )
+        in_channels = init_block_channels
+        for i, channels_per_stage in enumerate(channels):
+            stage = nn.Sequential()
+            for j, out_channels in enumerate(channels_per_stage):
+                stride = 2 if (j == 0) and (i != 0) else 1
+                stage.add_module("unit{}".format(j + 1), AirNeXtUnit(in_channels, out_channels, stride, cardinality, bottleneck_width, ratio))
+                in_channels = out_channels
+            self.features.add_module("stage{}".format(i + 1), stage)
+
+        self.features.add_module("final_pool", nn.AdaptiveAvgPool2d(1))
+        self.output = nn.Linear(in_channels, class_number)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = x.view(x.size(0), -1)
+        x = self.output(x)
+        return x
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criterion = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr=prm['lr'], weight_decay=1e-4)
+        self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=5, gamma=0.5)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criterion(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+        self.scheduler.step()
+</nn>

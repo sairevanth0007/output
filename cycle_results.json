@@ -1,0 +1,22 @@
+{
+  "cycle": 2,
+  "success": true,
+  "training": {
+    "data_dir": null,
+    "total_examples": null,
+    "new_examples_added": null,
+    "training_time_minutes": null
+  },
+  "generation": {
+    "total_generated": 10,
+    "successful": 4,
+    "novel": 4
+  },
+  "evaluation": {
+    "models_trained": 4,
+    "best_accuracy": 0.2621,
+    "avg_accuracy": 0.13025,
+    "success_rate": 0.4
+  },
+  "cycle_time_minutes": 46.816863266626996
+}

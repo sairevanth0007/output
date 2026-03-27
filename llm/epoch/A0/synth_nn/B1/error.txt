@@ -1,0 +1,21 @@
+Error evaluating model B1: name 'in_c' is not defined
+
+Traceback (most recent call last):
+  File "/a/mm/ab/gpt/NNEval.py", line 208, in main
+    eval_results = evaluator.evaluate(code_file_path)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/a/mm/ab/gpt/util/Eval.py", line 87, in evaluate
+    return api.check_nn(code, self.task, self.dataset, self.metric, self.prm, self.save_to_db, self.prefix, self.save_path)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/a/mm/ab/nn/api.py", line 240, in check_nn
+    return Train.train_new(nn_code, task, dataset, metric, prm, save_to_db=save_to_db, prefix=prefix, save_path=save_path, export_onnx=export_onnx,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/a/mm/ab/nn/util/Train.py", line 548, in train_new
+    trainer = Train(
+              ^^^^^^
+  File "/a/mm/ab/nn/util/Train.py", line 216, in __init__
+    self.model = model_net(self.in_shape, out_shape, prm, self.device)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/a/mm/out/nn/tmp/AirNet-1fe15837027b4f8ac60926761c8724eb.py", line 41, in __init__
+  File "/a/mm/out/nn/tmp/AirNet-1fe15837027b4f8ac60926761c8724eb.py", line 50, in build_features
+NameError: name 'in_c' is not defined

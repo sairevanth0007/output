@@ -1,0 +1,1 @@
+{"batch": 4096, "transform": "my_transform", "lr": 0.8472150782332146, "momentum": 0.2608156209591518}

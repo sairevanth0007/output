@@ -1,0 +1,31 @@
+[
+    {
+        "accuracy": 0.1379,
+        "batch": 32,
+        "best_accuracy": 0.1379,
+        "best_epoch": 1,
+        "cpu_count": 32,
+        "cpu_type": "x86_64",
+        "cpu_usage_percent": 4.4,
+        "duration": 407373015626,
+        "epoch": 1,
+        "gpu_memory_kb": 22325144.5,
+        "gpu_memory_usage_percent": 30.95,
+        "gpu_total_memory_kb": 24703168.0,
+        "gpu_type": "NVIDIA GeForce RTX 3090",
+        "gradient_norm": 1.2685166741285587,
+        "lr": 0.3024559897472556,
+        "metric_acc": 0.1379,
+        "momentum": 0.6847324846581547,
+        "occupied_gpu_memory_kb": 7646489.5,
+        "occupied_ram_kb": 18409244.0,
+        "ram_usage_percent": 15.8,
+        "samples_per_second": 122.73775411717864,
+        "test_loss": 3.6732080805415923,
+        "total_ram_kb": 131724388.0,
+        "train_accuracy": 0.13954,
+        "train_loss": 3.6491262372761906,
+        "transform": "norm_299_flip",
+        "uid": "83f0d22898b2ae385d693e81d388031f"
+    }
+]

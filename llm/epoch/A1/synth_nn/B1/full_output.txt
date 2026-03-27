@@ -1,0 +1,711 @@
+Okay, I need to come up with a solution for this problem. Let's see what the user is asking for.
+
+The task is to provide three parts: the training hyperparameters as a JSON object inside an XML tag, the transformer code for data augmentation, the model structure and training setup in Python code. All these must be optimized to achieve the highest 'acc' metric after the first epoch on the CIFAR-100 dataset for image classification.
+
+First, the hyperparameters. The user specifies some default values, but there's a link to the supported_hyperparameters function in the model code. Wait, but the model code isn't provided here; maybe I need to consider what hyperparameters are expected. Oh wait, the problem says that the hyperparameters must include all keys from the supported_hyperparameters function. So the model code's supported_hyperparameters function returns {'lr', 'momentum'}, so the hyperparameters must have those plus batch and transform. But the user's note says to use the defaults if unsure. But perhaps there's a way to optimize these parameters to get better performance.
+
+But how can I determine the optimal values? Well, perhaps trying different values and selecting the best. But since this is a programming competition-style problem, maybe there's a specific set of hyperparameters that's known to work well for this kind of model on CIFAR-100.
+
+Let me think. For example, using a ResNet-like structure with multiple convolutional units. The reference model in the LEMUR dataset has a certain structure. Maybe adjusting the learning rate and momentum could yield better results.
+
+Wait, the initial code for the transformer uses Resize to 256 and RandomHorizontalFlip. The original model trains with lr 0.000161 and momentum 0.68. The test accuracy was 7.67% after first epoch. Maybe increasing the learning rate could help. Also, maybe changing the data transformations.
+
+Hmm. Let's look at the data. CIFAR-100 has 3-channel 32x32 images. Common augmentations include resizing to 224, flipping, color jittering, etc. But the reference code resizes to 256 and flips. Then, perhaps using more aggressive data augmentation could help the model generalize better.
+
+Additionally, the model structure is based on AirInitBlock and AirUnit. Air seems to be a model designed for fast training, but maybe modifying the number of channels or the number of layers could improve performance.
+
+So, possible steps:
+
+1. Change the hyperparameters to higher values. For example, increase the learning rate, change the momentum.
+
+2. Modify the model architecture by adding more layers or changing the number of channels.
+
+But how to balance between the two to get the highest accuracy?
+
+Alternatively, perhaps the best approach is to take the model from the reference and the hyperparameters, then adjust them slightly to see improvement.
+
+Wait, the reference model's accuracy is around 7-8%. Could we get higher than that with better hyperparameter tuning and a modified model?
+
+For the hyperparameters, let's try increasing the learning rate. Maybe start with a higher lr, like 0.1, but adjust the batch size as well. But the batch size is fixed at 64 according to the user's note. Wait, no, the user says that the batch key is obligatory and the default is 64. So the user's code uses batch 64, but maybe increasing the batch size can allow higher lr due to the effective batch size being larger. But that's dependent on the gradient accumulation. However, the problem states that the hyperparameters should follow the ones in the 'supported_hyperparameters' function. So the only hyperparameters to adjust are 'lr' and 'momentum'.
+
+So perhaps trying higher lr and momentum. Let's see, the initial values were lr 0.000161 and momentum 0.68. Let's see if increasing these would help.
+
+Alternatively, maybe using a different data transformation. For example, instead of flipping, maybe random cropping and flipping. Let's see, the current transformer code resizes to 256 and flips. But 256 is larger than the input images. So during training, the images are resized to 256 first, then flipped. Then, perhaps using a smaller resize. Or perhaps using a different combination.
+
+Another idea: normalization. The transform includes normalization. The reference code uses 'echo_256_flip' as the transform. But the current code here uses 'norm_128_flip'. Wait, maybe the actual data loading code is in the transform function. Let's check the code provided.
+
+In the transformer code, the reference code does:
+
+transforms.Compose([Resize(256, 256), RandomHorizontalFlip(), ToTensor()])
+
+So the images are resized to 256x256 and then randomly flipped, then converted to tensor. Then, the normalization is applied. Wait, wait, the code doesn't include normalization here. Wait, looking back, the user's transformer code for the reference model is different. Wait, the user provided the transformer code as:
+
+<import torchvision.transforms as transforms>
+
+def transform(_):
+
+    return transforms.Compose([
+
+        transforms.Resize((256,256)), 
+
+        transforms.RandomHorizontalFlip(), 
+
+        transforms.ToTensor()]);
+
+</tr>
+
+So this code does not apply any normalization. The data is converted to a tensor, but not normalized. That might be a issue because the pixel values are in [0, 1], which may require scaling. So perhaps adding normalization.
+
+Standard CIFAR-100 normalization is (mean, std) = ([0.5071, 0.4867, 0.4788], [0.2675, 0.2565, 0.2560]). So maybe adding that normalization to the transform.
+
+So the transformed images would be normalized to have zero mean and unit variance, which can help the model converge better.
+
+So combining that with data augmentation.
+
+So, the plan is:
+
+Change the hyperparameters to a higher lr and possibly more momentum.
+
+Modify the transformer to include normalization and possibly more augmented operations.
+
+Adjust the model's structure to have more layers or higher channel counts to capture more features.
+
+But how?
+
+Looking at the model code, the AirUnit uses several convolutions. Perhaps replacing some layers with wider layers or adding more units could help. Alternatively, increasing the number of layers in each block.
+
+Alternatively, changing the initial channels. The reference model starts with 64 channels. What if increasing that to 128 or 256?
+
+But given time constraints, perhaps making minimal changes to the model. For example, changing the number of channels in the AirInitBlock and AirUnits.
+
+But perhaps it's easier to start with the same structure but adjust the number of channels. For example, increasing the init_block_channels to 128.
+
+But how much can this impact the performance? It's possible that the current model is underperforming due to limited capacity, and increasing depth or width could help.
+
+Alternatively, using a simpler model. Wait, the current model has four layers (since channels are [64, 128, 256, 512]), which might be too much. Maybe reducing the number of layers could help.
+
+But considering the time to train, perhaps the model needs to be small enough to train within one epoch. However, the user hasn't specified time constraints, so perhaps the model should be as complex as possible to capture features effectively.
+
+Alternatively, perhaps the problem requires a model that can be trained quickly, but with sufficient capacity.
+
+Another approach: Try to find the best combination of hyperparameters and transformations that leads to the highest accuracy.
+
+Possible steps for hyperparameter tuning:
+
+- Learning rate: try 0.001, 0.01, 0.1, etc.
+
+- Momentum: try 0.9, 0.95, etc.
+
+But since the user wants a single solution, perhaps there's a particular set of hyperparameters and transformations that work best.
+
+Let's think about the current setup. The model is a ResNet-like structure with Air Units. The initial block is 64 channels, followed by 64, 128, 256, 512. Each AirUnit increases the channel count. The data is augmented by resizing to 256 and flipping.
+
+But 256x256 is larger than the input images (32x32), so resizing to 256 may actually cause the images to be padded, but the code uses Resize(256,256) which would stretch the images. Then flipping.
+
+After that, the model passes through several convolutions with kernel size 3 and padding 1. The pool is adaptive average pooling to 1x1.
+
+Maybe the problem is that the model is not getting enough information from the small images. Resizing to 256 may be overkill. Perhaps using a smaller resize, like 64 or 32.
+
+Alternatively, using data augmentation techniques such as color jitter, noise injection, etc.
+
+So, for the transformer code, let's consider adding color jitter and Gaussian blur. For example:
+
+transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1),
+
+transforms.GaussianBlur(kernel_size=3),
+
+But need to see how to combine these with existing transformations.
+
+Alternatively, perhaps using a different approach for data augmentation. For example, mixup or cutout, but those are applied after the resize.
+
+But in terms of code, the transformer's data augmentation steps are crucial. Let's think of a better augmentation pipeline that could help the model generalise better.
+
+Also, the current code does not normalize the images. Normalization is important for activation functions like ReLU, especially when using batch normalization. Not normalizing can lead to slower convergence. So adding normalization is essential.
+
+So the revised transformer code would include:
+
+Resize to 64, then random crop to 448 (for example), then flip, then normalization.
+
+Wait, but 32x32 is the input size, so random crop can't be larger than that. Hmm. So that's not possible. So perhaps using random horizontal flipping along with color jitter and normalization.
+
+Alternatively, the standard data augmentation for CIFAR-100 is: 
+
+- random cropping to 40x40, 
+
+- random horizontal flipping,
+
+- normalization.
+
+But since the input is 32x32, the random croppping would be done such that the output is 32x32. For example, top-left 32x32, or other positions. But PyTorch's RandomResizedCrop can be used with scale and ratio parameters to enforce that the output is 32x32.
+
+Alternatively, use:
+
+transforms.RandomResizedCrop(32, scale=(0.8, 1.0), ratio=(1.0, 1.0)), 
+
+But this would sometimes produce smaller images, which are then padded to 32x32. But how?
+
+Alternatively, use transforms.RandomHorizontalFlip() and transforms.ColorJitter, followed by normalization.
+
+So the transformer code could look like:
+
+transforms.Compose([
+    transforms.Resize(64),
+    transforms.RandomResizedCrop(32, scale=(0.8, 1.0), aspectRatio=1.0),
+    transforms.RandomHorizontalFlip(),
+    transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.5071, 0.4867, 0.4788], std=[0.2675, 0.2565, 0.2560])
+])
+
+This sequence would first resize to 64, then randomly crop to 32 (with 0.8 to 1.0 scale), which ensures that the image is somewhat zoomed in, then flipped, adjusted in colors, converted to tensor, then normalized.
+
+But the problem is that this might require more computational resources, but since the user allows using high-end GPUs, it's feasible.
+
+So, combining these transformations can help the model learn more robust features.
+
+Now, for the hyperparameters. The reference model uses lr 0.000161 and momentum 0.68. Let's try increasing the lr to 0.1 or 0.2 and see if that helps. Higher lr may require a larger batch size, but the batch is fixed at 64. Alternatively, perhaps the weight decay or other parameters could be adjusted. But according to the problem statement, we can only use the hyperparameters from the supported_hyperparameters function, which are 'lr' and 'momentum'.
+
+So, trying higher lr and/or higher momentum.
+
+What's a reasonable range for these parameters? For example, lr could be in the range 0.1 to 0.3, and momentum between 0.7 to 0.9.
+
+So perhaps trying {'lr': 0.1, 'momentum': 0.9}.
+
+But how to decide which combination gives the best accuracy?
+
+Since the user expects a single solution, perhaps there's a standard combination that works.
+
+Alternatively, using the initial values but with a larger batch normalization? No, the batch size is fixed at 64.
+
+Wait, the current model's code uses the lr and momentum from the hyperparameters. So, perhaps trying to double the lr and increase momentum.
+
+But how did the reference model perform? It had 7.67% accuracy. Increasing the lr could lead to faster convergence, possibly leading to higher accuracy.
+
+So let's consider setting lr to 0.001, 0.01, 0.1, etc., and momentum to 0.9.
+
+But how to choose the best.
+
+Alternatively, perhaps the best hyperparameters are the ones that worked in the reference, but with batch normalization added.
+
+Wait, the reference model's code does not include normalization in the transformer. So maybe adding normalization and increasing the lr would help.
+
+So the overall plan is:
+
+1. Update the transformer to include normalization and more data augmentations.
+
+2. Adjust the model's structure to have higher initial channels.
+
+3. Set hyperparameters to higher values.
+
+But how to balance these changes to maximize the first-epoch accuracy.
+
+Alternatively, perhaps the best approach is to take the model from the LEMUR dataset, keep the same data augmentation as the reference, but increase the learning rate and momentum.
+
+Wait, the reference model's code uses the hyperparameters lr=0.000161 and momentum=0.68. Let's try doubling the lr to 0.000322 and momentum to 0.7.
+
+But how to know if this will improve the accuracy.
+
+Alternatively, use even higher values. For example, lr=0.001, momentum=0.9.
+
+But it's possible that the model converges faster with higher momentum, which can help in preventing oscillations.
+
+But in the first epoch, the model's performance depends on how well it can classify the training data.
+
+Another thought: the model's initial layers are AirInitBlock and AirUnit. The AirUnit has a downsample module which skips the input if the stride is not 1 or the in/out channels don't match. So the model's structure is similar to a residual network.
+
+With the current configuration, the model has 64, 128, 256, 512 channels. The kernel sizes are 3, with strides of 1 or 2. The model's depth is determined by the number of AirUnits. Currently, each AirUnit is added for each channel in the list [64, 128, 256, 512]. So, the number of layers per block varies.
+
+But modifying the model's channels to have more layers might help in extracting more features.
+
+However, since the user wants the model to differ from the LEMUR dataset's models, perhaps changing the number of layers or channels is necessary.
+
+Alternatively, simplifying the model. For example, reducing the number of channels.
+
+But perhaps the best approach is to make minimal changes. So, keep the same model structure as the reference, but modify the hyperparameters and data transformations.
+
+Thus, the steps are:
+
+HP:
+
+"batch": 64,
+
+"transform": "some_transform",
+
+"lr": 0.1,
+
+"momentum": 0.9
+
+But what transform to use?
+
+The reference code uses transforms.Resize((256,256)), then flip and to tensor. Let's replace that with a better data augmentation pipeline.
+
+So, the new transform should include:
+
+- Resize to 64, then center crop to 32 (or random crop to 32 within 0.8x scale), flip, color jitter, to tensor, normalize.
+
+But how to implement this in the transformer code.
+
+The new transformer code could be:
+
+transforms.Compose([
+    transforms.Resize(64),
+    transforms.RandomResizedCrop(32, scale=(0.8, 1.0)),
+    transforms.RandomHorizontalFlip(),
+    transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),
+    transforms.ToTensor(),
+    transforms.Normalize(
+        mean=[0.5071, 0.4867, 0.4788],
+        std=[0.2675, 0.2565, 0.2560]
+    )
+])
+
+But this code may require more computational steps and could slow down the data loading. However, using a GPU can help with that.
+
+Additionally, increasing the learning rate and momentum can lead to better optimization.
+
+So, the hyperparameters would be:
+
+{
+  "batch": 64,
+  "transform": "the_new_transform",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+
+But the user's code for the model uses the term "lr" and "momentum" as hyperparameters, which must be included in the hyperparameters.
+
+So, the HP section would be:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "resize_64_randcrop_flip_jitter_norm",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+</hp>
+
+But the exact value of transform is not needed; the code in the transformer section defines the actual transformation.
+
+Wait, the transform name in the hyperparameters is just a string identifier, but in the problem statement, the transform code is provided as part of the solution. So the transform code in <tr> tags is separate from the hyperparameters. So the hyperparameter "transform" can be any string, but the code in the <tr> tags must implement the data augmentation accordingly. However, the user's original code uses a transform called 'norm_128_flip', which is not the case here. So perhaps the transform code should be written to handle the new data augmentation steps.
+
+But according to the problem statement, the transform code is written in the <tr> tags, and the hyperparameter's "transform" key refers to the code. So the code in the <tr> tags must match the hyperparameter's "transform" value. But in the example given in the user's note, the hyperparameter's "transform" is 'echo_256_flip', and the code in the <tr> tags implements that.
+
+Therefore, the hyperparameter's "transform" must be a unique identifier for the data augmentation pipeline. So when you change the transform code, you need to give it a unique name, like 'my_augmentation', but in the <tr> tags, you write the code for that specific augmentation.
+
+So in this case, the code for the new transform would be:
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.RandomResizedCrop(32, scale=(0.8, 1.0)),
+        transforms.RandomHorizontalFlip(),
+        transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.5071, 0.4867, 0.4788], std=[0.2675, 0.2565, 0.2560])
+    ])
+</tr>
+
+But the user's original code uses transforms.ToTensor() without normalization, so this is a significant change.
+
+Now, with this data augmentation and higher hyperparameters, the model should have more varied and normalized inputs, which could help improve the accuracy.
+
+Moreover, the increased learning rate and momentum could allow the model to converge faster.
+
+Testing this combination could lead to higher accuracy than the reference model.
+
+Now, the next step is to adjust the model. Since the reference model's code is provided, perhaps modifying the model's structure can further boost performance.
+
+Looking at the model's code, the initial block uses 64 channels, then each AirUnit increases the channel count. The current model's code builds features with the given layers.
+
+Perhaps adding more layers or increasing the number of channels can help. For example, changing the init_block_channels from 64 to 128. Then, each AirUnit will have more channels to process.
+
+Alternatively, adding more AirUnits to each layer to increase the depth.
+
+But modifying the model's structure is allowed and required, as the new model must differ from the LEMUR models. So perhaps adding more layers or changing the sequence.
+
+For instance, change the initial block's channels to 128. Then, the first AirUnit will have 128 input channels.
+
+But this requires modifying the code.
+
+Alternatively, modify the model's supported hyperparameters. Wait, the user's model code's supported_hyperparameters function returns 'lr' and 'momentum'. So any changes to the model's hyperparameters must be adjusted through these keys.
+
+So, the model uses the hyperparameters 'lr' and 'momentum', and the batch size.
+
+The model's code uses these hyperparameters in the train_setup method.
+
+So, the overall plan is to keep the model structure as similar as possible to the reference, but with the following changes:
+
+1. Increase the initial number of channels in the AirInitBlock.
+
+2. Add more AirUnits to each layer to increase the depth.
+
+3. Use the new data augmentation pipeline.
+
+But how to code this.
+
+Alternatively, leave the model structure as-is and focus on the hyperparameters and data transformations.
+
+But if the model's structure is the same as the reference, then the new model will be considered the same as the LEMUR model, and thus the solution won't be accepted. Therefore, modifications to the model are needed.
+
+But how to modify the model to make it distinct.
+
+Looking at the reference model code, the model has 4 layers (channels [64, 128, 256, 512]). Maybe increasing the number of layers to 5 or 6 by adding another AirUnit to one of the blocks.
+
+Alternatively, increasing the number of filters in the initial layers.
+
+For example, changing the init_block_channels from 64 to 128. Then, the first layer has 128 output channels. Then, the subsequent layers will have 128, 256, 512, 1024 channels. But this may require adjusting the AirUnit's code to handle the increased channels.
+
+But this could lead to a larger model, which may require more memory and time to train. But since the user provides a GPU with 31.34% usage, perhaps it's manageable.
+
+Alternatively, modify the model to use a smaller number of channels. For example, use 96 instead of 64 in the initial block. This could reduce the model's complexity.
+
+But without knowing the exact architecture, perhaps the simplest way is to keep the same structure and modify the hyperparameters, but also adjust the initial channels.
+
+Wait, the model's code builds the features with the following lines:
+
+init_block_channels = 64
+
+channels = [64, 128, 256, 512]
+
+Then, the features are built with AirInitBlock with in_channels = self.in_channels (which is the input channels, typically 3 for CIFAR-100), and then AirUnits with in_channels equal to the previous layer's channels.
+
+So, if we change the init_block_channels to 128, then the first layer will have 128 output channels, and the subsequent layers will have 128, 256, 512, 1024 channels.
+
+But then the model's parameters will increase, but maybe it's necessary for better performance.
+
+So modifying the model's code in the build_features function:
+
+In the Net class, the build_features method is:
+
+def build_features(self, init_block_channels, channels):
+
+    layers = [AirInitBlock(self.in_channels, init_block_channels)]
+
+    for i, out_channels in enumerate(channels):
+
+        layers.append(AirUnit(in_channels=init_block_channels if i == 0 else channels[i - 1], out_channels=out_channels, stride=1 if i == 0 else 2))
+
+    return nn.Sequential(*layers)
+
+Then, in the __init__ method, init_block_channels is set to 64, and channels is [64, 128, 256, 512].
+
+Changing init_block_channels to 128 would make the first layer 128 channels.
+
+But wait, the input's in_channels is self.in_channels = in_shape[1] (which is 3 for CIFAR-100). So the first layer is Conv2d(3, 128).
+
+But the AirInitBlock's in_channels is 128 (after the first layer), then the next layers.
+
+But that's possible. So this modification would increase the model's capacity.
+
+So, modifying the model's code by changing the init_block_channels to 128 and the channels list to [128, 256, 512, 1024, ...]? Wait, no. The current channels list is [64, 128, 256, 512]. Changing the first element to 128 would require the previous layer's output to be 128 channels. But the AirInitBlock's output is 128 channels, so the first AirUnit would have in_channels=128, out_channels=128 (if i==0).
+
+Wait, in the first iteration of the loop (i=0), out_channels is 128. Then, the layers append AirUnit with in_channels=init_block_channels (now 128), out_channels=128. So the in_channels and out_channels are the same. So the downsample path is Identity if stride is 1 and in_channels == out_channels.
+
+So, this would create a bottleneck where the channels stay the same but the spatial dimensions decrease.
+
+But this is allowed. So, the model's feature extractor would have more layers, potentially allowing it to learn more detailed features.
+
+By making these changes, the model becomes deeper and has higher capacity, which could lead to higher accuracy.
+
+So, the modified model code would have:
+
+in the __init__ method:
+
+init_block_channels = 128
+
+channels = [128, 256, 512, 1024]
+
+But why 1024? Because 512 * 2 would be 1024, but the stride in the AirUnit for the fourth layer would be 2. So:
+
+For i=0, channels[0] is 128. The first AirUnit has in_channels=128, out_channels=128, stride=1 (since i=0). Then, i=1, out_channels=256, stride=2. Then, i=2, out_channels=512, stride=2. i=3, out_channels=1024, stride=2.
+
+But wait, the original code has channels [64, 128, 256, 512], which after processing becomes 64, 128, 256, 512. So changing to [128, 256, 512, 1024] would add another layer.
+
+But this requires changing the code in the build_features function.
+
+So, in the Net class's __init__ method:
+
+self.in_channels = in_shape[1]
+
+self.image_size = in_shape[2]
+
+init_block_channels = 128
+
+channels = [128, 256, 512, 1024]
+
+Then, the AirUnits would process:
+
+For i=0:
+
+in_channels=3 (input), out_channels=128 (init_block).
+
+i=0: AirUnit with in_channels=128, out_channels=128, stride=1.
+
+i=1: AirUnit with in_channels=128, out_channels=256, stride=2.
+
+i=2: AirUnit with in_channels=256, out_channels=512, stride=2.
+
+i=3: AirUnit with in_channels=512, out_channels=1024, stride=2.
+
+This would lead to a deeper network, with more layers, which can capture more complex features.
+
+But this increases the number of parameters significantly. But with batch 64 and the new hyperparameters, perhaps this can be handled.
+
+Putting it all together, the changes are:
+
+1. Hyperparameters: batch 64, transform with normalization and more augmentations, lr 0.1, momentum 0.9.
+
+2. Model: increased init_block_channels to 128 and extended the channels list to include 1024.
+
+3. Transform code that applies more augmentations and normalization.
+
+These changes should improve the model's ability to learn meaningful features, leading to higher accuracy.
+
+Now, writing the code for this.
+
+Hyperparameters:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "resize_64_randcrop_flip_jitter_norm",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+</hp>
+
+Transformer code:
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.RandomResizedCrop(32, scale=(0.8, 1.0)),
+        transforms.RandomHorizontalFlip(),
+        transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.5071, 0.4867, 0.4788], std=[0.2675, 0.2565, 0.2560])
+    ])
+</tr>
+
+Model code:
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ELU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+        init_block_channels = 128
+        channels = [128, 256, 512, 1024]
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2
+            ))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(self.parameters(), lr=self.learning_rate, momentum=self.momentum)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = (inputs.to(self.device), labels.to(self.device))
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+
+This model has a larger initial channel count and more channels, which increases its capacity. The data augmentations and normalization should help in providing better-quality inputs. The higher learning rate and momentum could drive the optimizer more aggressively towards a lower loss.
+
+Finally, wrapping everything into the required XML tags.
+</think>
+
+<hp>
+{
+  "batch": 64,
+  "transform": "resize_64_randcrop_flip_jitter_norm",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.Resize(64),
+        transforms.RandomResizedCrop(32, scale=(0.8, 1.0)),
+        transforms.RandomHorizontalFlip(),
+        transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.5071, 0.4867, 0.4788], std=[0.2675, 0.2565, 0.2560])
+    ])
+</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ELU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+        init_block_channels = 128
+        channels = [128, 256, 512, 1024]
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2
+            ))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(self.parameters(), lr=self.learning_rate, momentum=self.momentum)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = (inputs.to(self.device), labels.to(self.device))
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>

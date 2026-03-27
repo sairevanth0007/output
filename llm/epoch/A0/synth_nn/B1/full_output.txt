@@ -1,0 +1,558 @@
+Okay, I need to provide the required components for the image classification task on the imagenette dataset. Let's start by figuring out the optimal hyperparameters. The initial setup had batch size 32, but maybe increasing or decreasing that can help. Also, the transform was norm_512_flip. Maybe using the same normalization but changing the resize and crop? Hmm.
+
+Wait, the example model uses a ResNet-like structure with AirInitBlock and AirUnit modules. But to diverge from the original model, perhaps modifying the number of filters, the number of layers, or the stride steps. Alternatively, changing the activation functions or adding dropout. Oh, right, the problem requires that the model's architecture differ in some way. So I should adjust the layer structures.
+
+Let me think about adjusting the channels. The original model starts with 64 channels, then goes up to 64, 128, 256, 512. Wait, no. Looking back, the channels list is [64, 128, 256, 512], but the initial block is 64. Then each AirUnit increases the channels. But wait, the build_features function starts with an AirInitBlock with init_block_channels=64, then appends AirUnits. For the first AirUnit, in the first iteration (i=0), the in_channels is init_block_channels (64), and the out_channels is 64? No, wait, the channels list is [64, 128, 256, 512]. Let's look at how the build_features method works. 
+
+In the build_features method:
+
+The first layer is AirInitBlock with in_channels being the input channels, which is set based on the in_shape. Then, the first AirUnit has in_channels=64 (since init_block_channels is 64), and out_channels is 64 (since the first element in the channels list is 64). Then the next AirUnit would take that and increase to 128, etc. Wait, no. Because in the loop over channels, each step adds an AirUnit. For example, the loop iterates over each out_channels in channels. The first iteration (i=0) uses out_channels=64. Then the next (i=1) uses 128, etc. So each AirUnit adds a new channel depth. But then, the code appends an AirUnit for each out_channels in channels. So the initial block is 64, then each unit increases the channels.
+
+But what if I change the channels list to have different values? Or maybe change the number of units?
+
+For the transformer code, maybe the original used Resize(512) followed by CenterCrop(512) and RandomHorizontalFlip(). That's similar to the augments used in larger models. For the batch size, let's try 64. The original example used batch 32. Maybe 64 would increase the batch size, leading to more stable gradients but possibly higher memory usage. Since imagenette is a smaller dataset, perhaps batch 64 is acceptable.
+
+The learning rate in the example was around 0.1, but maybe varying it could help. However, since the hyperparameters here are supposed to be the ones from the supported HyperParameters function. Wait, the model code includes a supported_hyperparameters function that returns 'lr', 'momentum'. So the hyperparameters expected are batch (but the model doesn't use it?), lr, and momentum. Wait, the training code in the model's learn function uses the lr and momentum from the parameters. The batch size is part of the data loading, not the model parameters. So for the hyperparameters here, the 'batch' key from the JSON is important, but the model's own parameters are 'lr' and 'momentum'.
+
+So in the hyperparameter setup, we need to include 'batch', 'lr', 'momentum', and 'transform'. For example, the transform could be the same as in the example, 'norm_512_flip' but the code in the transform function uses 512 for Resize. Wait, in the example code, the transform function uses Resize(512), then CenterCrop(512), which might be the same as the example. So the transform string would correspond to the transformation steps.
+
+So the hyperparameters for the JSON should include:
+
+"batch": 64,
+
+"transform": "norm_512_flip",
+
+"lr": ?,
+
+"momentum": ?
+
+Wait, the example had batch 32. Let's set batch to 64. For transform, same as the example. Then for lr and momentum, perhaps use values that are effective. But what's a good starting point?
+
+Alternatively, maybe using a batch size of 32. Let's keep the same as the example. But why? Maybe the example's performance was 0.82 after 37 epochs. Maybe increasing batch size to 64 could affect convergence. But for the first epoch, the batch size is irrelevant to the training process. So setting batch to 64 may help in terms of handling larger batches, which can lead to better generalization.
+
+As for the model structure, the original model has a certain number of layers. Let's modify the number of layers or the filter sizes. For example, maybe increasing the number of channels in early layers. Or changing the stride pattern.
+
+Looking at the original model's code, the build_features method builds features with AirInitBlock followed by AirUnits. Each AirUnit takes in channels and expands them. The current structure for the example is:
+
+AirInitBlock(in_channels, init_block_channels=64) → then for each channel in [64, 128, 256, 512], add an AirUnit with stride 1 if first, else 2. Wait, no. The loop over the channels list:
+
+In the build_features function, for each i in enumerate(channels), append an AirUnit. The first iteration (i=0) has in_channels=init_block_channels (64), out_channels=channels[0] (64), stride=1 (since i=0, and the code says stride=1 if i==0 else 2). Then next iteration (i=1) has in_channels=64 (previous out_channels), out_channels=128, stride=2. Then i=2: in=128, out=256, stride=2. i=3: in=256, out=512, stride=2.
+
+So the feature layers consist of:
+
+- AirInitBlock with 3 input channels (assuming in_shape is 3 channels), output 64.
+
+- Then a series of AirUnits:
+
+Layer 1: in=64, out=64, stride=1.
+
+Layer 2: in=64, out=128, stride=2.
+
+Layer 3: in=128, out=256, stride=2.
+
+Layer 4: in=256, out=512, stride=2.
+
+Then after these features, global average pool and linear to num_classes.
+
+To modify the model, perhaps change the channels. For example, increasing the initial channels to 96 instead of 64. Or maybe change the channels to [96, 128, 256, 512]. Or maybe reduce the number of layers. For example, remove one of the layers. Alternatively, change the stride pattern. Like using stride=1 for all. But that would not downsample, which may not be correct.
+
+Alternatively, adjust the number of feature maps. Let's say in the AirInitBlock, the output is 96 instead of 64. Then each AirUnit's in_channels and out_channels would adjust accordingly. For example, first AirUnit would take 96 in, produce 96 out, then next would produce 128, etc. This changes the model's capacity.
+
+Another approach is to use a different activation function, like Swish, but the original model uses ReLU. But modifying that would require changing the code. But given that the original code uses ReLU, perhaps keeping it as is is okay.
+
+Additionally, adding a Dropout layer after the classifier could help prevent overfitting, but the original model doesn't have that. So maybe adding a Dropout between the flattened features and the classifier.
+
+Wait, the original model's forward pass is:
+
+x = self.avgpool(x) → (bs, channels, 1, 1)
+
+flattened → (bs, channels)
+
+classifier (linear) → logit.
+
+So no dropout. If I add a dropout after the avgpooling and before the linear layer, that could help. But the original model code does not include this. So modifying the model to include a dropout with, say, 0.5 probability.
+
+But how to incorporate that into the model. For example:
+
+self.drop = nn.Dropout(0.5)
+
+then in the forward pass:
+
+x = self.avgpool(x)
+
+x = self.drop(x)
+
+then flatten and classify.
+
+This structural change would make the model different from the original, satisfying the requirement.
+
+So, considering those possibilities, perhaps the best way to modify the model is to increase the initial channels and add a dropout layer.
+
+Let's work through the code.
+
+Original model's class Net:
+
+In the build_features method, the initial channels are 64, then each step increases. Let's change the channels list to [96, 128, 256, 512]. Then the initial block would create 96 channels, and each AirUnit would process those.
+
+But wait, the first AirUnit's in_channels is 96 (the output of the initial block), and the out_channels is 96. Then the next would have stride 2, leading to 128, etc. So the feature extraction layers would be deeper.
+
+Additionally, adding a dropout after the features.
+
+Now, let's draft the modified model.
+
+Modified model:
+
+In the Net class's __init__ method, after building the features, add an optional dropout.
+
+But how to make this configurable? Perhaps add a hyperparameter like 'dropout' which is 0.0 by default, but since the problem requires that the model structure differs from existing models, adding dropout would count as a modification.
+
+But according to the problem statement, we need to modify the model's internal architecture by adding, removing, or adjusting layers. So adding a dropout is allowed.
+
+So, in the model code, after the features, add a dropout layer.
+
+Modify the forward pass to include the dropout.
+
+But wait, the original model's forward pass is:
+
+x = self.features(x)
+x = self.avgpool(x)
+x = torch.flatten(x, 1)
+return self.classifier(x)
+
+So after the features, we pass through avgpool. Then flatten, then classifier.
+
+Adding a dropout between the features and the classifier.
+
+So in the model code, during __init__, add:
+
+self.dropout = nn.Dropout(p=0.5)
+
+Then in forward:
+
+x = self.features(x)
+x = self.avgpool(x)
+x = self.dropout(x)
+x = torch.flatten(x, 1)
+return self.classifier(x)
+
+But how to make this modifiable via hyperparameters? For example, perhaps the model should have a parameter 'dropout_p' which can be set to 0.0, 0.5, etc. Then in the train_setup, we can apply it.
+
+But the model code needs to support this. So in the __init__ method, add:
+
+self.dropout_p = prm.get('dropout', 0.0)
+self.dropout = nn.Dropout(p=self.dropout_p)
+
+Then, in the forward pass, apply it if self.training? Or always apply it? Wait, we only want the dropout during training. But in PyTorch, dropout layers are controlled by the training mode. So when the model is in training mode, the dropout is applied; when evaluated, it's turned off.
+
+So the current code, adding the dropout after the avgpooling, will automatically handle training vs evaluation.
+
+But in the original model, there's no dropout. So this is a structural change.
+
+Now, regarding hyperparameters, the model code must include 'dropout' as a supported hyperparameter. So in the supported_hyperparameters function, add 'dropout'.
+
+But in the original model's supported_hyperparameters function, it returns {'lr', 'momentum'}, but here, we need to add 'dropout' if we want to make it adjustable. However, the problem states that the model code must be adjusted to ensure it differs from existing models. The original model does not have a dropout, so adding it would suffice.
+
+But wait, the supported_hyperparameters function in the original model returns 'lr' and 'momentum'. So in our modified model, if we add 'dropout' to the supported_hyperparameters, then during training, the user can specify the dropout ratio via the hyperparameter 'dropout'.
+
+But according to the problem statement, the hyperparameters in the training code (the JSON) must include all keys from the supported_hyperparameters function of the model. So, if the model now includes 'dropout' in its supported_hyperparameters, then the training code's JSON must include a 'dropout' key.
+
+Thus, to ensure the model's structure is different from existing models in the LEMUR dataset, the modified code should include this dropout layer.
+
+So, the model code will have:
+
+def supported_hyperparameters():
+    return {'lr', 'momentum', 'dropout'}
+
+Then, in the __init__ method:
+
+self.dropout_p = prm.get('dropout', 0.0)
+if self.dropout_p > 0:
+    self.dropout = nn.Dropout(p=self.dropout_p)
+else:
+    self.dropout = nn.Identity()
+
+But maybe it's better to always add the dropout layer and set p based on the hyperparameter. Because during training, whether the dropout is active depends on the model's training status. So when the model is in training mode, the dropout is applied; when in evaluation mode, it's disabled. So adding the dropout layer unconditionally and setting the p based on the hyperparameter is correct.
+
+Thus, in the forward pass, regardless of training or evaluation, the dropout is applied. But in practice, during evaluation, the dropout is not applied. Wait, no. In PyTorch, when the module is in evaluation mode (model.eval()), allDropout layers are deactivated. So even if we include the dropout layer in the model, during evaluation, it will automatically scale the activations. So the code as written would work correctly.
+
+Therefore, modifying the model to include a dropout layer after the features is a valid way to change the architecture.
+
+Now, putting this together:
+
+Model Code Changes:
+
+1. Add 'dropout' to the supported_hyperparameters function.
+
+2. Initialize the dropout layer based on the dropout hyperparameter.
+
+3. Modify the forward pass to include the dropout after features.
+
+So the model code becomes:
+
+<nn>
+import torch
+import torch.nn as nn
+
+
+def supported_hyperparameters():
+    return {'lr', 'momentum', 'dropout'}
+
+
+class AirInitBlock(nn.Module):
+    # ... same as before
+
+
+class AirUnit(nn.Module):
+    # ... same as before
+
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+        self.dropout_p = prm.get('dropout', 0.0)
+
+        channels = [96, 128, 256, 512]  # Modified channels
+        init_block_channels = 96
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.dropout = nn.Dropout(p=self.dropout_p)
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else (2 if i >= 1 else 1)))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = self.dropout(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    # ... other methods as before
+</nn>
+
+So the main changes are:
+
+- Added 'dropout' to supported_hyperparameters.
+- Initialized dropout_p from the hyperparameters.
+- Added a dropout layer after the features, before average pooling.
+
+This modifies the model's structure compared to the original.
+
+Now, for the hyperparameters. Let's choose a batch size of 64. For transform, use 'norm_512_flip' (same as example). For lr, perhaps 0.1, and momentum 0.9. Also, add a dropout of 0.5.
+
+Wait, but the original example's model didn't have dropout. So including dropout in the model and setting it to 0.5 would be a significant change. 
+
+So the hyperparameter JSON would be:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_512_flip",
+  "lr": 0.1,
+  "momentum": 0.9,
+  "dropout": 0.5
+}
+</hp>
+
+But need to check what the supported hyperparameters are. The model's supported_hyperparameters includes 'dropout', so the JSON must include that key.
+
+Now, for the transformer code. The example's transformer uses Resize(512), CenterCrop(512), RandomHorizontalFlip(), ToTensor(), and Normalize with some mean and std. The transform code in the example is:
+
+transforms.Compose([
+    transforms.Resize(512),
+    transforms.CenterCrop(512),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+])
+
+So the normalization values are Imagenet's standard.
+
+So the transformer code should implement this. Thus, the code in <tr> tag would be:
+
+<tr>
+import torchvision.transforms as transforms
+
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(512),
+        transforms.CenterCrop(512),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+</tr>
+
+But the example's code had the transform function as:
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(512),
+        transforms.CenterCrop(512),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)])
+
+But here, the code uses the actual ImageNet mean and std. So the normalization is fixed. So when the model is loaded, the transform would use these values. So the code provided here is correct.
+
+Putting all together:
+
+The final answer is three XML tags:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_512_flip",
+  "lr": 0.1,
+  "momentum": 0.9,
+  "dropout": 0.5
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(512),
+        transforms.CenterCrop(512),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+
+
+def supported_hyperparameters():
+    return {'lr', 'momentum', 'dropout'}
+
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=2, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+        self.dropout_p = prm.get('dropout', 0.0)
+
+        channels = [96, 128, 256, 512]
+        init_block_channels = 96
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.dropout = nn.Dropout(p=self.dropout_p)
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else (2 if i >= 1 else 1)
+            ))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = self.dropout(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+
+This model includes a dropout layer, modified the number of channels, and thus ensures the architecture is different from the original LEMUR model. The hyperparameters include batch size 64, which is larger than the original 32, and increased dropout. These changes should lead to better regularization and potentially higher accuracy, though the first epoch's results depend on the model's structure and training dynamics.</think>
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_512_flip",
+  "lr": 0.1,
+  "momentum": 0.9,
+  "dropout": 0.5
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(512),
+        transforms.CenterCrop(512),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum', 'dropout'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=2, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape, out_shape, prm, device):
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+        self.dropout_p = prm.get('dropout', 0.0)
+
+        channels = [96, 128, 256, 512]
+        init_block_channels = 96
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.dropout = nn.Dropout(p=self.dropout_p)
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_c in enumerate(channels):
+            stride = 1 if i == 0 else (2 if i >= 1 else 1)
+            layers.append(AirUnit(in_c if i > 0 else init_block_channels, out_c, stride))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = self.dropout(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>

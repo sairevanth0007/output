@@ -1,0 +1,9 @@
+Error evaluating model B9: The param 'momentum' is not used in the code.
+
+Traceback (most recent call last):
+  File "/a/mm/ab/gpt/NNEval.py", line 208, in main
+    eval_results = evaluator.evaluate(code_file_path)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/a/mm/ab/gpt/util/Eval.py", line 80, in evaluate
+    raise Exception(f'The param \'{prm_key}\' is not used in the code.')
+Exception: The param 'momentum' is not used in the code.

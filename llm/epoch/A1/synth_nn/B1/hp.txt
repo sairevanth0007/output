@@ -1,0 +1,1 @@
+{"batch": 64, "transform": "resize_64_randcrop_flip_jitter_norm", "lr": 0.1, "momentum": 0.9}

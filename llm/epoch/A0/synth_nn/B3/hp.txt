@@ -1,0 +1,1 @@
+{"batch": 64, "transform": "auto_augment", "lr": 0.1, "momentum": 0.9}

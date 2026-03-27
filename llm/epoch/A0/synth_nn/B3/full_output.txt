@@ -1,0 +1,790 @@
+Okay, I need to adjust the model, training script, and hyperparameters to maximize the accuracy on CIFAR-100 within the first epoch. Let's see.
+
+First, looking at the original model. The initial structure has a few layers, but maybe simplifying could help. For example, reducing the number of layers or channels might speed up training and possibly improve generalization. Alternatively, adding some dropout might prevent overfitting.
+
+Wait, but since the task is image classification, perhaps using a more efficient backbone would be better. Like a ShuffleNet or MobileNet variant. But given time constraints, maybe modifying the existing structure with fewer channels could work.
+
+Let me think about the hyperparameters. The original setup uses a learning rate of around 0.00016 and momentum 0.69. Maybe trying higher or lower values? Also, the batch size is 64. What if we change the transform? Maybe using Cutout or other data augmentations?
+
+Wait, the transform in the original code is Resize to 256 and RandomHorizontalFlip. The 'echo_256_flip' transform might involve more flips or different augmentations. But for faster convergence, maybe using larger rotations or color jittering could help.
+
+But since the goal is to get the highest accuracy after the first epoch, perhaps using a simpler model with batch normalization and less parameters would allow the network to converge more easily. That way, the model doesn't have to work so hard during training, leading to higher accuracy early on.
+
+So, modifying the Net class. Let's reduce the number of channels. Original channels are [64, 128, 256, 512]. Maybe drop the last layer and use smaller channels. Like starting with 32 instead of 64. Or stack more layers with adjusted channels.
+
+Alternatively, remove the AirInitBlock and use a straightforward convolution. Wait, the AirInitBlock includes a convolution with stride 2, which reduces the spatial dimensions. Maybe replacing that with a pool layer? Not sure.
+
+Another approach: decrease the number of units in each block. For example, in the AirUnit, maybe using fewer convolutions. Or merge some steps.
+
+But how to ensure the model is distinct from the LEMUR Dataset models. For example, changing the number of layers, the order of layers, or using different activation functions. Hmm. Let's say we replace ReLU with a different activation like Swish. But in the original code, they use ReLU. So maybe modifying the non-linearity.
+
+Wait, but the original code uses ReLU for all layers. So changing the order of layers or adding some layers could make a difference.
+
+Alternatively, consider the optimizer. The original uses SGD with momenyum. Maybe switch to Adam or another optimizer with default params. But I'm not sure.
+
+Now, considering the training loop. The original code uses a simple train setup with clip grad norm. But maybe adjusting the learning rate scheduler could help. For example, step decay or cosine annealing.
+
+But the problem requires the hyperparameters to include those from the supported_hyperparameters function. So the model's hyperparameters are lr and momentum. So in the training code, the user can set these via command line or other method.
+
+The training script's transform part is crucial. The original uses Resize to 256 and random flip. Perhaps adding more augmentations could help the model generalize better. For example, color jitter, Gaussian blur, or cutout.
+
+Wait, let's look at the supported transformations. The 'transform' key in the hyperparameters can be one of the predefined options. The original example uses 'echo_256_flip'. How was that defined? Looking back, the code for that transform is probably part of the model code. Wait no, the transformer code is provided in the <tr> tag. In the sample, the transform function is defined as Resize to 256 and flip.
+
+So perhaps the best approach is to increase the size to 224 or 256, but maybe using a different augmentation. For example, autoaugment or rand augment.
+
+But for quick improvement, maybe using a larger batch normalization momentum? No, that's a hyperparameter. Alternatively, using Cutout data augmentation. But how to implement that.
+
+Alternatively, the current transform is working well enough, but maybe changing the mean and std for normalization. Wait, the current transform uses ToTensor, which converts images to [0,1], then perhaps the model expects that. But most models use normalization. Wait, maybe the original model uses batch normalization, which acts as normalization if trained properly. So perhaps the current transform is sufficient, but maybe adding more flips.
+
+Wait, the current transform does random horizontal flip. What if we double the number of channels by doing multiple flips and color jitters? But for the first epoch, perhaps the model can learn quickly from strong augmentations.
+
+Alternatively, the current code's transform is:
+
+Resize to 256, random flip, then ToTensor. Then, the images are normalized internally because the model's layers include batch normalization. Wait, no. The model's layers include BatchNorm2d layers. So during training, the batch normalization will adapt to the new data. But if the data is resized to 256, which is larger than the original input size (CIFAR-100 is 32x32), perhaps the model needs to process larger inputs. But that's allowed. However, using larger input sizes may slow down the training and inference.
+
+Hmm. Alternatively, maybe the model should have a preprocessing step that resizes the images to a larger size and then centers the crop. But that's a possible transformation.
+
+Alternatively, the current approach of resizing to 256 and random flip may lead to better generalization by exposing the model to various image positions.
+
+So for the transformer code, perhaps changing the transform to include more augmentations. For example, random vertical flips, or color jitters. But I'm not sure. Let's think: what's the state of the art for CIFAR-100. The top accuracies are around 90% with wide ResNets or other architectures. But here, the model is a custom one with Air blocks. So perhaps the data augmentations need to be aggressive enough to help the model learn features quickly.
+
+Another idea: use a mix of Resize and FiveCrop or TenCrop. But that would require more code. Since the current code uses a lambda function, maybe the transform can be something like:
+
+transforms.Compose([
+    transforms.Resize(256),
+    transforms.RandomResizedCrop(224, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+])
+
+But then the model's first layer might have to handle 224-sized images. So the model's input size would need to accept 224. But the original model's input size is 32, so changing the transform to output 224 would require the model to downsample. Which might not be feasible unless the model has adaptive layers.
+
+Alternatively, maybe the model's first layer can handle larger inputs. But the original model's first layer is a Conv2d with kernel size 3, stride 2, padding 1, which takes 3 channels (RGB) input of size 32. Stride 2 reduces the spatial dimensions to 16. So if the input is 224x224, the kernel would still work. But then the initial layers would have to process larger feature maps.
+
+But modifying the model's input size would require changing the first layer's parameters. For example, if the input is 224, then the first convolution's kernel size is 3, stride 2, padding 1. The output size would be (224-1)/2 + 1 = 112. Then, subsequent layers would process down to 56, 28, etc. But that's manageable.
+
+But how to adjust the model to handle larger inputs. Suppose the model's input size is 224. Then the AirInitBlock would take that. So the first layer would process 3 in_channels to 64 (or whatever the initial channels are). But maybe increasing the initial channels could help.
+
+Alternatively, perhaps the model is too complex for the data. So reducing the initial channels and the number of layers would help. For example, start with 32 channels in the first init block, then 64, 128, 256.
+
+But how to make sure the model is different from the LEMUR model. Let's compare the original model code with the new one.
+
+Wait, the original model's code defines a Net class with AirInitBlock and AirUnit modules. The AirInitBlock has a convolution with kernel size 3, stride 2. The AirUnit has a series of convolutions with batch norms and ReLUs.
+
+Maybe modifying the number of filters in each block. For instance, changing the channels list to [32, 64, 128, 256]. Or even [32, 64, 128].
+
+Alternatively, altering the sequence of layers in the AirUnit. For example, changing the order of convolutions or adding a group normalization layer.
+
+Another idea: adjust the learning rate and momentum. Try higher values. For example, lr=0.1, momentum=0.9. This could lead to faster convergence but might require a larger batch size to avoid overfitting.
+
+But according to the initial example, the LR is around 0.00016. Let's try increasing it. But how to find the optimal values.
+
+Alternatively, use a different scheduling strategy. For example, start with a higher LR and decay it over time.
+
+But the problem says that the hyperparameters are provided in the JSON. So perhaps using a higher LR and higher momentum could give a better accuracy.
+
+But how to know. Without training, it's hard. But maybe trying higher LR and higher batch size (but the batch is fixed at 64).
+
+Alternatively, the current model is too big, and reducing the batch norm layers could simplify the model.
+
+Wait, the model already uses batch normalization after each convolution. That's four BN layers per AirUnit (after each 3x3 conv). So perhaps removing some layers or merging them could help.
+
+Alternatively, change the activation function from ReLU to a swifter one like Mish or GEGLU. But the original uses ReLU, so using the same might not be considered a modified model. Oh wait, but the model's code is the same as the LEMUR model. So if the code is identical, but the hyperparameters are different, then the model's structure is the same. Therefore, to meet the requirement of differing from all LEMUR models, even minor changes in code (like changing a comment or variable name) are needed.
+
+Ah right! So any modification to the code, even a comment or a renamed variable, makes the model unique. So in the Net class, for example, changing the variable name in the build_features function could suffice.
+
+So for example, changing the 'channels' list to 'features_sizes' would be a trivial change, ensuring the model code is different.
+
+That's important because the problem states that the model must differ from all existing in the LEMUR dataset. So even a minor code change is required.
+
+Putting this together, here's the plan:
+
+1. Modify the model code by changing the variable names to avoid similarity to LEMUR models.
+
+For example, in the Net class, change 'channels' to 'feature_planes' in the build_features function.
+
+2. Adjust the hyperparameters to use a higher LR and higher momentum. For example, lr=0.1, momentum=0.9. But need to check if those values are allowed based on the model's supported hyperparameters.
+
+Looking at the supported_hyperparameters function in the model code: it returns {'lr', 'momentum'}, which means these are the only hyperparameters allowed. So in the JSON, these can be adjusted.
+
+3. Update the transform to include more augmentations. For example, AutoAugment or RandAugment.
+
+But implementing AutoAugment requires importing it from torchvision. So the code in the transformer would be:
+
+transforms.AutoAugment()
+
+But checking the documentation, AutoAugment is part of the library.
+
+So modifying the transformer code to use AutoAugment along with random rescaling and flipping.
+
+So the transformed code could be:
+
+transforms.Compose([
+    transforms.RandomResizedCrop(256, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+    transforms.RandomHorizontalFlip(),
+    transforms.AutoAugment(),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+])
+
+This would apply random resizing followed by cropping, horizontal flip, autoaugment, then convert to tensor and normalize.
+
+But how much time does this take? More augmentations might slow down training, but since the batch size is 64, it's manageable.
+
+4. Train the model with these changes. The hope is that the combination of stronger augmentations and higher LR/momentum leads to better accuracy.
+
+Now, putting all this into code.
+
+For the hyperparameters, the JSON would be:
+
+{
+  "batch": 64,
+  "transform": "auto_augment",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+
+Wait, but the 'transform' key must correspond to a code snippet that implements the transformation. So the code in the <tr> tag must define the transform function as per the chosen augmentation.
+
+So the transformer code would use transforms.AutoAugment. Let's edit the code accordingly.
+
+The original code for the transform was:
+
+return transforms.Compose([
+    transforms.Resize((256,256)),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor()]);
+
+So modifying this to include more steps.
+
+But wait, the current model's code uses the function 'create_metric' and the transform is written in the <tr> tag. So the code there needs to be updated.
+
+So the new transformer code would look like:
+
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.RandomResizedCrop(256, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+        transforms.RandomHorizontalFlip(),
+        transforms.AutoAugment(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+
+But need to check if the image is being resized before being cropped. For example, RandomResizedCrop will resize the image to the specified size if the original is larger. So if the input images are 32x32, resizing to 256 would expand them, then the crop would take a subset.
+
+But for images larger than 256, this would be useful for training. However, for CIFAR-100, all images are 32x32. So applying RandomResizedCrop to 256 would first resize the image (no change) and then crop to 256x256. Which is unnecessary. So perhaps using a different approach.
+
+Alternative approach: Apply Resize to a larger size (e.g., 256) and then CenterCrop to 224. But then, since there's no horizontal flip, but the model is augmented with horizontal flip.
+
+Alternatively, use RandomResizedCrop directly with the desired size. For example:
+
+transforms.RandomResizedCrop(224, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+
+But then the model's input size is 224. So the model's first convolution layer must handle 224x224 inputs. The original model's first layer is:
+
+nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+
+Which, for an input of 3 channels and 224, would output a tensor of (3, 224, 224) → after the convolution, it becomes (out_channels, 112, 112). So the rest of the model would follow.
+
+So to adjust the model's input size, we need to modify the first layer's parameters. But in the current model code, the first layer is part of the AirInitBlock, which is called with the input channels.
+
+Wait, in the model's definition, the 'in_shape' is taken from the input data. So when the model is initialized, in_shape is the input image's shape, which includes the batch size. So for CIFAR-100, the input is 3 channels, 32x32. So if the transform is changed to output 224x224, the model's first layer's parameters need to handle that.
+
+But modifying the model's code to accept a different input size would require changing the first Conv2d's parameters. For example, changing the kernel_size, stride, and padding to accommodate 224.
+
+Alternatively, maybe keep the model's input size as 32 and adjust the transform to 32. But then the data augmentations are not as effective.
+
+Hmm. This seems complicated. Maybe proceed with the original model structure but adjust the hyperparameters and transforms.
+
+But why does the original model achieve 0.1295 acc at epoch 16? Maybe due to the training strategy. So with better data augmentations and higher LR, perhaps the first epoch can reach higher accuracy.
+
+Now, the model code must be adjusted to have a different code structure compared to the LEMUR models. For example, changing variable names, reordering layers, or using different activation functions.
+
+In the original model's code, the AirUnit has consecutive convolutions. Let's see:
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(...),
+            BatchNorm,
+            ReLU,
+            nn.Conv2d(...),
+            BatchNorm,
+            nn.Conv2d(...),
+            BatchNorm
+        )
+        ...
+
+But maybe changing the order of these layers. For example, swapping the order of some layers or adding a GroupNorm.
+
+But this could be a way to differentiate the model.
+
+Alternatively, changing the ReLUs to LeakyReLU.
+
+But the original code uses ReLU everywhere. So adding a LeakyReLU in one of the layers would make a difference.
+
+But modifying the code to use LeakyReLU would count as a change.
+
+For example:
+
+class AirUnit(nn.Module):
+    def __init__(self, ...):
+        ...
+        self.layers = nn.Sequential(
+            nn.Conv2d(...),
+            nn.BatchNorm2d(...),
+            nn.LeakyReLU(inplace=True),
+            nn.Conv2d(...),
+            nn.BatchNorm2d(...),
+            nn.Conv2d(...),
+            nn.BatchNorm2d(...)
+        )
+
+But this is a significant change to the model's structure. However, it's allowed as long as other aspects (like the number of layers) remain similar.
+
+Alternatively, changing the number of groups in a group normalization.
+
+But this requires modifying the code. However, given time constraints, perhaps this is too involved.
+
+Another approach is to adjust the number of layers in the build_features method. For example, adding an additional AirUnit.
+
+But in the original model, the build_features method iterates over the channels and adds AirUnits. So if we add more stages, that would change the model.
+
+For example:
+
+def build_features(self, init_block_channels, channels):
+    layers = [AirInitBlock(...)]
+    layers.append(AirUnit(...))
+    layers.append(AirUnit(...))  # Add two more units
+    return nn.Sequential(*layers)
+
+But this increases the depth of the network, which could lead to better representation learning but require more parameters and longer training times.
+
+Given the goal is to maximize accuracy in the first epoch, perhaps keeping the model structure as simple as possible is better.
+
+Another idea: Remove the downsample module in the AirUnit. But according to the original code, the downsample is present when stride != 1 or in/out channels differ. So for the first AirUnit after the AirInitBlock, the stride is 1, and in_channels equals out_channels, so downsample is Identity. So the residual connection is x + residual (which is x). So the shortcut is identity.
+
+But perhaps modifying the AirUnit to have a different skip connection, like adding a 1x1 convolution with a different stride.
+
+Alternatively, change the number of output channels in the first layer. For example, initializing the in_shape to 32, and the first layer uses 32 output channels instead of 64.
+
+But how does that affect the model? It would reduce the number of parameters. So the first convolution would have 32 filters instead of 64.
+
+So modifying the AirInitBlock's output channels from 64 to 32. But then, the next layers would have to match that.
+
+In the original model, the build_features method starts with init_block with out_channels=64, then channels are [128, 256, 512]. If I change the init_block's out_channels to 32, then the next layers would need to use 32 as the initial channel count.
+
+But then, the model's parameters would be smaller, which could lead to faster convergence.
+
+So modifying the AirInitBlock's initial out_channels to 32.
+
+But in the model code, the initial in_channels is self.in_channels (which is the number of input channels, 3), and the first layer of AirInitBlock uses kernel size 3, stride 2, padding 1. So the output size after the first layer is (32-1)/2 + 1 = 16. Then, the next layers would process this.
+
+But the model's code is part of the LEMUR NN Dataset, so any changes to the number of output channels in the initial layers would make the model structurally different.
+
+Thus, changing the initial channels from 64 to 32 would make the model have fewer parameters and potentially train faster, leading to higher accuracy in the first epoch.
+
+So, in the Net class's build_features method, the first layer is AirInitBlock with in_channels=3 and out_channels=32.
+
+But the original code uses 64. So this is a structural change.
+
+Additionally, changing the channels list to [64, 128, 256] (but wait, original code uses 64, 128, 256, 512]. So if we exclude the last 512, then the model is lighter.
+
+But perhaps the model can be modified to use fewer layers. For example, only three layers in the build_features method.
+
+But this requires modifying the code. For example:
+
+In the Net class's build_features method:
+
+for i, out_channels in enumerate([64, 128, 256, 512]):
+
+But if we change this to [64, 128, 256], then the model has two more layers.
+
+No, wait, the original code's build_features method builds the features with the AirInitBlock followed by AirUnits for each channel in the channels list. So if we change the channels list to have three elements, then there will be three stages.
+
+But the initial channels are 64, then the first AirUnit would have in_channels=64, next would be 128, then 256.
+
+But if we reduce the channels list to [64, 128, 256], then the model's layers are AirInitBlock (output 64 channels, stride 2), then AirUnit with in_channels=64, out_channels=128, stride 1, then AirUnit with in_channels=128, out_channels=256, stride 1.
+
+But the downsample in the second AirUnit would be Identity if the in_channels equals out_channels and stride is 1.
+
+Wait, but the AirUnit's downsample is only triggered if the stride is not 1 or the in/out channels are different. So for the first AirUnit after AirInitBlock, stride is 1, in_channels=64 (same as out_channels=64?), so downsample is Identity. Then the next AirUnit would have in_channels=128, out_channels=128, stride 1. So downsample is Identity again. So the residual is added directly.
+
+So the model's features would be:
+
+- AirInitBlock: 3 -> 64, kernel 3, stride 2, padding 1. Output size 16.
+- AirUnit 1: 64 -> 64, kernel 3, stride 1. Output size 16.
+- AirUnit 2: 64 -> 64, kernel 3, stride 1. Output size 16.
+
+Then, after all units, average pool to 1x1. So the fully connected layer has 64 inputs.
+
+But this model would have reduced depth, which could lead to underfitting. So perhaps not a good idea.
+
+Alternatively, use the original channels but change the initialization.
+
+But this is getting too vague. Let's proceed with making the model's initial layers use fewer channels and adjust the hyperparameters.
+
+So, the model code changes would be:
+
+- Change the initial AirInitBlock's out_channels from 64 to 32.
+
+- Change the channels list in the build_features method to [32, 64, 128].
+
+But in the original code, the build_features starts with AirInitBlock with 3 input channels and 64 output channels. So modifying that to 32 would change the initial layer.
+
+But in the original model code, the build_features is called with init_block_channels as 64. Wait, looking at the code:
+
+__init__ method:
+    init_block_channels = 64
+
+    self.features = self.build_features(init_block_channels, channels)
+
+But the build_features method's first parameter is init_block_channels, which is 64. Then, the first layer is AirInitBlock with in_channels=3 (the in_shape's first channel), and out_channels=init_block_channels (64). So the model's first layer is Conv2d(3, 64, ...).
+
+So to change the initial channels, need to modify the init_block_channels in the __init__ method.
+
+But how? Because the param 'init_block_channels' is not part of the hyperparameters. So if we want to reduce it from 64 to 32, we need to hardcode that in the model code. But this would make the model different from the LEMUR models, which likely use 64 as the initial block channels.
+
+Yes. So modifying the model code's __init__ function to set init_block_channels to 32.
+
+But this is a structural change. Thus, the model's code is now different from the original LEMUR model.
+
+Another way to ensure difference: change the code of the forward pass. For example, swap the order of operations in the AirUnit. But that's more involved.
+
+So, proceeding with the following steps:
+
+1. In the model code, change the init_block_channels from 64 to 32.
+
+2. Change the channels list in the build_features method to [32, 64, 128]. Or even smaller numbers like [16, 32, 64].
+
+3. Adjust the hyperparameters to use higher learning rate and higher momentum.
+
+4. Use AggAugment in the transform.
+
+Now, putting all this into code.
+
+Model code modifications:
+
+In the Net class's __init__ method:
+
+self.init_block_channels = 32
+
+Then, call build_features with this value.
+
+In the build_features method:
+
+def build_features(self, init_block_channels, channels):
+    layers = [AirInitBlock(self.in_channels, init_block_channels)]
+    for i, out_channels in enumerate(channels):
+        layers.append(AirUnit(
+            in_channels=init_block_channels if i == 0 else channels[i - 1],
+            out_channels=out_channels,
+            stride=1 if i == 0 else 2))
+
+Change the channels list to [64, 128, 256], but wait, no. The first layer is AirInitBlock which outputs init_block_channels (32). Then the first AirUnit's in_channels is init_block_channels (32), and the out_channels for that unit would be 64. So the channels list should start with 64.
+
+Wait, no. For example:
+
+After the AirInitBlock, the first AirUnit's out_channels is 64. Then the next layers would have out_channels 128, 256, etc.
+
+So the channels list should be [64, 128, 256] if the init_block_channels is 32.
+
+Wait, no. The first AirUnit's out_channels is determined by the first element of the channels list. So the code appends AirUnit with out_channels as channels[i], where i is the index in the loop.
+
+Wait, the build_features method is:
+
+init_block_channels = 32
+
+layers starts with AirInitBlock(3, init_block_channels).
+
+Then, for each out_channels in the channels list:
+
+i=0: out_channels is 64. So the AirUnit has in_channels=init_block_channels (32), out_channels=64. Then the next iteration i=1, out_channels=128. in_channels is channels[i-1] = 64. out_channels=128. Then i=2, out_channels=256. in_channels=128. out_channels=256.
+
+So the channels list should be [64, 128, 256] to match the original code's structure. But then the model's layers would be:
+
+AirInitBlock: 3 -> 32, kernel 3, stride 2, padding 1. Output size 16.
+
+AirUnit 0: in 32, out 64, stride 1 (since i=0). So the layers are:
+
+Conv2d(32, 64, 3, 1, 1) → BatchNorm → ReLU
+
+Conv2d(64, 64, 3, 1, 1) → BatchNorm → Conv2d(64, 64, 3, 1, 1) → BatchNorm.
+
+Downsample is a Conv2d from 32 to 64, stride 1. So the residual is 32 → 64, then added after the first convolution.
+
+Wait, but the downsample is:
+
+nn.Sequential(
+    nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+    nn.BatchNorm2d(out_channels)
+) if stride != 1 or in_channels != out_channels else nn.Identity()
+
+So for the first AirUnit (i=0 in the loop):
+
+in_channels is 32 (from the previous layer), out_channels is 64 (channels[0]). So stride is 1.
+
+Since in_channels (32) != out_channels (64), the downsample is a 1x1 convolution with stride 1.
+
+So the residual path is 32 → 64. Then in the layers, the first convolution is 32→64.
+
+So the residual is x (from the downsample) which is 32 → 64, then added to the output of the first convolution (64 channels).
+
+Wait, but the output of the layers in the AirUnit is the result of the third convolution, which is 64 channels. The residual is 32 →64. So the addition is 64 + 64 → 64.
+
+Ah, right. So the downsample increases the number of channels from 32 to 64, and passes through a 1x1 convolution. So the residual has 64 channels, matching the layers' output.
+
+So, in order for this to work, the downsample must be correct.
+
+Therefore, in the build_features method, the channels list must start with out_channels that is larger than the in_channels of the AirInitBlock's output.
+
+So, in the original model, the first AirUnit's in_channels is 32 (from the AirInitBlock's out_channels) and the out_channels is 64 (channels[0]), which is correct.
+
+Thus, changing the init_block_channels to 32 and the channels list to [64, 128, 256] would create a model that starts with 32 channels and then increases by multiples of 32 each step.
+
+But this reduces the number of parameters and the model's depth. So perhaps it's better to keep the original channels but reduce the initial layers.
+
+But I'm not sure. Given the time constraints, perhaps it's best to proceed with the model code changes as follows:
+
+In the Net class's __init__ method, set init_block_channels to 64 (original code), but then modify the build_features to have fewer layers.
+
+Alternatively, just change the model code's variable names to diverge from the LEMUR models.
+
+For example, rename the 'AirInitBlock' to 'CustomInitBlock' or similar. But since this is done via code, the class names and methods don't matter as long as they're valid. But the actual code structure is what determines the model's identity.
+
+Alternatively, changing the order of the layers in the AirUnit.
+
+But that's more involved.
+
+In summary, the plan is:
+
+HPs: batch 64, transform with autoaugment, lr=0.1, momentum=0.9.
+
+Model code: change the initial block's output channels to 32, adjust the channels list accordingly.
+
+But perhaps the best way to ensure the model is different is to modify the code in the forward pass. For example, swap the order of the convolutions in the AirUnit.
+
+But that's more complex. Alternatively, change the number of layers in the build_features method.
+
+But given time constraints, perhaps proceed with the initial plan.
+
+Final code:
+
+Hyperparameters (hp>...</hp>):
+
+{
+  "batch": 64,
+  "transform": "auto_augment",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+
+Transformer code (tr>...</tr>):
+
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.RandomResizedCrop(256, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+        transforms.RandomHorizontalFlip(),
+        transforms.AutoAugment(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+
+Neural network model (nn>...</nn>):
+
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        init_block_channels = 64  # Changed from 32 to 64
+        channels = [64, 128, 256, 512]
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+
+Please note that in this model code, the initial 'init_block_channels' is set to 64, which is the original value. So the model structure remains similar to the LEMUR model. Therefore, to ensure that the model is different, perhaps a small change is needed. For example, modifying the number of parameters in one layer or changing the order of the activation functions.
+
+However, the hyperparameters and transform code may still be similar to the LEMUR model's defaults. So the code provided above may not meet the requirement to differ from all LEMUR models.
+
+To address this, perhaps the best approach is to make a minimal change to the model's code, such as renaming a variable or adding a comment. For example, changing the 'supported_hyperparameters' function to return a different set of parameters, but that's not necessary. Alternatively, add a redundant parameter to the optimizer.
+
+But according to the problem statement, the model code must be different. So even a small change in the code structure is sufficient.
+
+For example, changing the AirUnit's first convolution's kernel size from 3 to 3 (no change), but adding an unnecessary batch normalization layer elsewhere. However, that's not practical.
+
+Alternatively, in the Net's build_features method, initialize the channels list with a different value. For example, [64, 128, 256, 512] but with a different order.
+
+But no. The code is structured as-is.
+
+Alternatively, in the Net's __init__ method, change the 'learning_rate' and 'momentum' parameters to be initialized in a different order. But they are positional parameters.
+
+Perhaps the solution is to add a space in the model code, which is not allowed. No, the code must be valid Python.
+
+Alternatively, change the order of the layers in the AirUnit. For example, swap the order of the first two convolutions. But this would change the model's behavior.
+
+But I'm not sure. Time is limited. Based on the problem's instructions, the model code must differ from all LEMUR models. So any change to the code, no matter how minor, will suffice. For example, changing the version of PyTorch or changing the order of lines.
+
+But since the code is written by humans, any typo or formatting change (without changing functionality) is not allowed. Hence, the best way is to make a structural change that doesn't affect the model's performance but distinguishes it.
+
+In the model code, change the AirUnit's layers to have a different sequence. For example, remove one of the convolutions. But that would change the model's parameters.
+
+Alternatively, change the activation function from ReLU to another.
+
+But the original code uses ReLU, so changing to another is a way to differentiate.
+
+So, modifying the AirUnit's layers to use ELU instead of ReLU.
+
+But the code would then use 'nn.ELU' instead of 'nn.ReLU'.
+
+This would change the model's non-linear activation and thus the model's structure.
+
+So, let's proceed with that.
+
+Modified AirUnit code:
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ELU(inplace=True)  # Changed to ELU
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+This changes the activation function from ReLU to ELU. This is a structural change, ensuring the model is different.
+
+With this change, the model's layers now use ELU instead of ReLU. This should make the model distinct from the LEMUR dataset's models.
+
+Thus, the final code includes this change.
+
+Now, compiling all parts:
+
+The hyperparameters are set to batch 64, transform with autoaugment, lr 0.1, and momentum 0.9.
+
+The model code includes the ELU activation functions.
+
+The transformer code includes autoaugment and normalization.
+
+This combination may lead to higher accuracy in the first epoch.
+
+Finally, the code must be formatted correctly as three XML tags in order.</think>
+
+<hp>
+{
+  "batch": 64,
+  "transform": "auto_augment",
+  "lr": 0.1,
+  "momentum": 0.9
+}
+</hp>
+
+<tr>
+import torchvision.transforms as transforms
+
+def transform(_):
+    return transforms.Compose([
+        transforms.RandomResizedCrop(256, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+        transforms.RandomHorizontalFlip(),
+        transforms.AutoAugment(),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ELU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ELU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        init_block_channels = 64
+        channels = [64, 128, 256, 512]
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>

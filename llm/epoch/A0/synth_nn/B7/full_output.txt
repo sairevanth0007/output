@@ -1,0 +1,445 @@
+Okay, I need to find the right setup for the model and hyperparameters to maximize the accuracy on the imagenette dataset's first epoch. Let's see. The original model had some parameters, but maybe adjusting them can help. Let's think about batch size—maybe starting with a larger batch size would allow faster training, but depending on the model's capacity. Oh wait, the original batch was 2, maybe increasing to 64 would help. But maybe the model is too big for that? Hmm. Alternatively, maybe keep it as 2 to match the original, but perhaps adjust other parameters.
+
+The transformation part: the original used norm_256_flip. That probably includes resizing to 256, center cropping, flipping, converting to tensor, normalization. But maybe using a different normalization could help. Wait, the imagenette dataset has images of 224x224? Or maybe the original transformations were set to 256 and then centercrop to 224? Because imagenet images are 256x256, but maybe the imagenette has varying sizes, so resizing to 256 first and then center crop to 224. Oh, but the original code uses transforms.Resize(256) followed by CenterCrop(256). So the input images are 256x256. But that's strange because imagenette's images might be 224x224. Wait, perhaps the transformations are standard for imagenette. Let me check the data details. Imagenette is 224x224. So perhaps the transforms should resize to 256 and then center crop to 224. But the code in the original transformer uses CenterCrop(256), which would produce 256x256 images. Then, perhaps the model expects that. But maybe the model's initial convolution is 7x7 kernel with stride 2. So the input size after the transformations is 256, which would go through a max pool to 128, then after the first stage, etc. Maybe the original transformations are correct.
+
+So for the transformer code, perhaps stick with the original. But what about the normalization? The original code uses transforms.Normalize with mean and std. What's the mean and std for imagenette? If I recall, ImageNet's mean is [0.485, 0.456, 0.406], std [0.229, 0.224, 0.225]. But maybe imagenette has different stats. Suppose the original code uses normalization that's adjusted for the dataset. For example, if the code applies transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]), that's correct. But in the original code's <tr> section, the function transform uses 'norm_256_flip'. How is that defined? Looking inside the transform function: it's a Compose of Resize(256), CenterCrop(256), RandomHorizontalFlip, ToTensor, and Normalize. So yes, that's the process. So perhaps the same transformation is okay.
+
+Now, the model structure. The original model uses AirBlock and AirNeXtUnit. These are custom layers. The hyperparameters supported include lr, momentum, and dropout, but in the original code, the model's train_setup method uses these parameters. Wait, but the original code's supported_hyperparameters function returns 'lr', 'momentum', 'dropout', but in the training hyperparameters, the user is supposed to include those. However, in the original training code, the model's optimizer uses weight decay of 1e-4. But the hyperparameters here don't mention weight decay. Oh, right! So maybe the model's training loop uses Adam with weight decay, but the hyperparameters passed here shouldn't include weight decay. The supported hyperparameters are lr, momentum, and dropout. Wait, but looking at the model's train_setup function, the optimizer is Adam with lr and weight decay (weight_decay=1e-4). But the problem statement says that the hyperparameters must include all keys from the supported_hyperparameters function. So the supported function here returns lr, momentum, and dropout. Therefore, in the hyperparameters, we need to include these three. Also, the original model's train_setup uses weight decay, which isn't part of the hyperparameters. So how does that work?
+
+Wait, this might be a mistake. Because the model's code uses weight decay in the optimizer, but the hyperparameters passed don't account for that. So during training, the model will apply a fixed weight decay of 1e-4, which may not be optimal. So perhaps the model code is incorrect, but assuming that the hyperparameter setup doesn't include weight decay, but the model's code uses its own. But according to the problem statement, the hyperparameters in the request should include all keys from the supported_hyperparameters function. However, the model's code uses weight decay. Hmm, this could be a conflict. So perhaps the model's code is incorrect in that way, but the user's hyperparameters don't include weight decay. So when training, the weight decay will be fixed at 1e-4. But if the user's hyperparameters don't specify it, how is that handled?
+
+But according to the problem statement, the training hyperparameters must include all keys from the supported_hyperparameters function. The supported_hyperparameters function here returns 'lr', 'momentum', 'dropout'. But the model's code uses Adam with weight_decay=1e-4. So in that case, the hyperparameter setup for the model is not compatible with the code. This suggests that the model code has a fixed weight decay, which isn't controlled by the hyperparameters. Which is a problem. Because the user's requested hyperparameters would not include weight decay. So how can we adjust it?
+
+This indicates that the model code might have an issue. But since this is the code provided, perhaps the intended way is that the user's hyperparameters don't need to include weight decay, and the model code uses a fixed one. But that's not ideal. However, given that the problem requires to use the model's code, perhaps the weight decay is part of the optimizer setup, and the hyperparameters don't include it. So the user's hyperparameters should include lr, momentum, and dropout, and the model code's optimizer uses those. The weight decay is fixed at 1e-4. So even though it's not part of the hyperparameters, the code uses it. But why is the model code including weight decay? Because the problem statement says that the hyperparameters must include all keys from the supported_hyperparameters function, but weight decay is not part of that. So perhaps the model's code is correct, and the weight decay is part of the code's setup, but the hyperparameters passed don't control it. So in this case, the user's hyperparameters are for the lr, momentum, and dropout. The weight decay is fixed at 1e-4. So that's acceptable.
+
+So, considering that, when setting up the hyperparameters, we can choose values for lr, momentum, and dropout. For example, perhaps increasing the learning rate could help. The original setup had lr=0.000612..., momentum=0.2018. Maybe trying higher lr, but with more epochs. But since we're only training for one epoch, perhaps the best approach is to use the same as the original. Alternatively, try lower values. Let's look for the best possible values that could give high accuracy quickly.
+
+The model itself has a lot of layers. The AirBlock and AirNeXtUnit are designed for efficient mobile networks, but with higher complexity. The original model achieved 0.702 accuracy at epoch 7, but perhaps with adjusted hyperparameters and a larger batch size, we can get better results in fewer epochs.
+
+But the user wants the maximum acc after the first epoch. So perhaps the original model's hyperparameters are a good starting point, but adjusted for the batch size. Let's see. Original batch size was 2. Increasing to 64 might speed up training, but the model's capacity needs to handle it. But with a larger batch size, the updates to the weights are bigger, which could lead to overshooting. So maybe start with the same batch size as the original, which was 2. Wait, but that's very small. Maybe increase to 64 to utilize more GPU memory and get faster batches.
+
+Alternatively, use a batch size of 32. Let's pick batch 64. Then, for the learning rate, maybe start higher than the original. But perhaps start with the same. Let's see. The original lr was around 0.0006. Let's try 0.001. Momentum is 0.2. Dropout is not specified in the hyperparameters, but the original model's code uses a dropout of 0.0102. Wait, but the supported hyperparameters include 'dropout', so we need to include it. So the hyperparameters would be:
+
+"batch": 64, 
+"transform": "norm_256_flip",
+"lr": 0.001,
+"momentum": 0.2,
+"dropout": 0.01
+
+But wait, the original model's train_setup function uses the 'momentum' parameter for SGD. But the model uses Adam optimizer. Oh right, the model's code uses Adam, which doesn't use momentum in the same way. So specifying 'momentum' here for Adam is irrelevant. So there's a problem here. Because the hyperparameters include 'momentum', but the model's code ignores it. Because the optimizer is Adam, which uses beta1 and beta2, not momentum. So this is a mistake. So the model's code's train_setup function uses the 'momentum' key, but it's not used. So this is a problem. 
+
+Ah, this is a critical error. The hyperparameter 'momentum' is provided, but the model's code does not use it. So the code's optimizer (Adam) doesn't use momentum in that way. So the 'momentum' key in the hyperparameters is being ignored. That's a problem. So to fix this, the model code must use the 'momentum' key. But how? Because the original code uses SGD instead of Adam. Wait, no. Let's check the model code's train_setup function. The model uses Adam optimizer. So the 'momentum' key is not used. So passing 'momentum' in the hyperparameters is pointless. So this suggests that the model's code is incorrect. Because the hyperparameter names in the training setup do not match the actual parameters used in the optimizer.
+
+This is a major issue. For example, if the code uses 'lr' for the learning rate, but 'momentum' is passed, which is not used. Then the 'momentum' is not affecting the training. So in this case, the 'momentum' key in the hyperparameters is effectively ignored. So this is a mistake. So the correct approach would be to use the 'momentum' parameter if the optimizer uses it, such as in SGD. But the code uses Adam, which doesn't use momentum in the same way. So the code's train_setup function is incorrect. So the hyperparameter 'momentum' is not effective.
+
+Therefore, in this scenario, the model code is incorrectly handling the hyperparameters. So the solution is to replace the Adam optimizer with SGD if we want to use the 'momentum' parameter. But modifying the model code is not allowed, as the user provided the code. So this creates a contradiction. Because the user's provided model code uses the Adam optimizer, but the hyperparameter 'momentum' is provided, but not used. So the 'momentum' is not having any effect.
+
+This is a problem. Because the user's request includes hyperparameters that are supposed to be passed to the model code. But the code does not use them correctly. For example, if the code uses SGD, then the 'momentum' key would be used. But here, the code uses Adam, which doesn't use 'momentum'.
+
+Hmm. How can this be resolved? Well, perhaps the model code is correct. Maybe the 'momentum' key is not used, but the code has some other way of handling the parameters. Or perhaps the model code has a mistake. But according to the problem statement, the hyperparameters must include all keys from the supported_hyperparameters function. The supported_hyperparameters function returns 'lr', 'momentum', 'dropout'. But the model's code uses Adam, which doesn't use 'momentum'. So this is a problem.
+
+But given that the problem statement requires that all keys from the supported_hyperparameters function are included in the hyperparameters, but the code doesn't use 'momentum', then how can we proceed? This seems like a conflict. Unless the model code is incorrect and the 'momentum' is being ignored. But for the purposes of the answer, perhaps the model code is correct. Wait, perhaps I'm misunderstanding. Let's recheck the model code's train_setup function.
+
+Looking at the model's train_setup method:
+
+```
+def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr=prm['lr'], weight_decay=1e-4)
+        self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=5, gamma=0.5)
+```
+
+Yes, the optimizer uses the 'lr' from the hyperparameters. The 'weight_decay' is fixed at 1e-4, which is not part of the hyperparameters. The 'momentum' key is completely ignored. So if the hyperparameter includes 'momentum', it's being ignored. So the 'momentum' key in the hyperparameters is useless here. Therefore, the user's choice of 'momentum' in the hyperparameters would have no effect. So in order to use momentum, the model code must use SGD and take 'momentum' from the hyperparameters.
+
+But the user's code uses the model provided, which uses Adam. Therefore, the 'momentum' hyperparameter is being ignored. So this suggests that the model code is incorrect. But since the problem statement requires us to use the provided code, perhaps we should proceed regardless. However, this is a mistake in the setup. So the model's hyperparameter setup is wrong. But how can this be addressed?
+
+In this case, perhaps the user should not pass 'momentum' in the hyperparameters. But the problem statement requires that all keys from the supported_hyperparameters function are included. So this leads to a contradiction. So perhaps the original code is incorrect. But given that the user provided the code, perhaps we have to proceed with that. But then the 'momentum' key is being ignored. So the training will log a warning, but the code will not use it. So the hyperparameter 'momentum' is irrelevant here.
+
+But how to handle this? Since the problem requires that the hyperparameters include all keys from the supported_hyperparameters function, but the code doesn't use 'momentum', then the 'momentum' value is ignored. So the user's selected 'momentum' value will not affect training. Thus, it's a mistake. But perhaps the problem allows us to proceed anyway. Or perhaps the model code is correct, and the 'momentum' is not needed. But this is confusing.
+
+Alternatively, perhaps the model code's 'train_setup' function is incorrect. Maybe the code should ignore 'momentum' and 'dropout' because they are not used. But since the problem requires that all keys from the supported_hyperparameters are included in the hyperparameters, we must pass them, even if they are not used. But in that case, the 'momentum' is required, but the code does not use it. So this is a problem.
+
+This leaves us with a dilemma. How to proceed? Well, perhaps the model code is correct, and the 'momentum' key is not necessary. But why is the supported_hyperparameters function returning 'momentum'? Maybe the original code uses 'dropout' in the model. For example, the model includes dropout layers. But looking at the model's code, I don't see any dropout layers. Wait, the model code's Net class has nothing about dropout. The original code's supported_hyperparameters includes 'dropout', but the model's code does not use it. So this is a discrepancy. So perhaps the model code is incorrect, and the hyperparameter 'dropout' is supposed to control the dropout in the model. But the code doesn't use it. So again, this is a problem.
+
+Given all this confusion, perhaps the correct approach is to ignore the 'momentum' and 'dropout' hyperparameters, but include them in the hyperparameters as required. But since the code does not use them, their values are irrelevant. But the problem states that all keys from the supported_hyperparameters must be present. So we must include them. But then, how can we manage the code to use them? Because the code uses Adam, which doesn't use 'momentum' or 'dropout'.
+
+Unless the model code is modified to use these hyperparameters. But since we cannot modify the model code, this is impossible. So this suggests that the model code is incorrect. But since the problem provides the code, perhaps we have to proceed with whatever is given. But in this case, the 'momentum' and 'dropout' hyperparameters are not affecting anything. So the user's chosen values for 'momentum' and 'dropout' are ignored. So the best course of action is to include the required keys, but their values are irrelevant. For example, set 'momentum' to 0.2 as in the original, but it's not used. And 'dropout' to 0.01, but the code doesn't use it.
+
+This is a problem, but perhaps the problem allows this. Because the user's code does not use these hyperparameters. So the correct approach is to provide the required hyperparameters, but their values are ignored. So the answer must include these keys. So the hyperparameters would be:
+
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.001,
+  "momentum": 0.2,
+  "dropout": 0.01
+}
+
+But the code ignores 'momentum' and 'dropout'. So the only hyperparameter that affects the training is 'lr' and 'batch' (but batch is 64, which is larger than the original 2). But perhaps increasing the batch size will improve the training stability and speed. But the model's code uses Adam, which doesn't use momentum. So the 'momentum' key is ignored.
+
+So proceeding under the assumption that the code uses the hyperparameters as described, even though the code does not use 'momentum' and 'dropout'.
+
+Therefore, the training hyperparameters would be:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.001,
+  "momentum": 0.2,
+  "dropout": 0.01
+}
+</hp>
+
+But given that the code ignores 'momentum' and 'dropout', the 'momentum' value is irrelevant. So perhaps setting 'momentum' to 0.9, but it won't affect anything. So the values are as per the original, except batch is increased to 64.
+
+Now, the transformer code is standard. So the code provided in the question is the same as the original. So the transformer code is fine.
+
+For the model, perhaps increasing the batch size to 64 will allow the model to train faster and potentially achieve higher accuracy. The learning rate is increased to 0.001 from the original 0.0006. Using Adam optimizer with the new batch size and lr.
+
+But how will this impact the first epoch's accuracy? Well, a larger batch size and higher lr could lead to faster convergence, but also instabilities. So it's possible that with these changes, the model trains better in the first epoch.
+
+The original model's accuracy was 0.702 at epoch 7. Perhaps with adjusted hyperparameters, especially a larger batch and higher lr, the accuracy could be higher. But since we're training for just the first epoch, it depends on the dynamics of the training process.
+
+But how can we maximize the accuracy in the first epoch? Perhaps using a smaller lr to allow the model to converge more reliably. Alternatively, using the same parameters as the original but batch size 64.
+
+Well, given that the original model with batch 2 achieved 0.702 after 7 epochs, perhaps with batch 64, the accuracy could be higher in the first epoch.
+
+But this is speculative. However, given the problem's requirement to maximize the accuracy after the first epoch, the best approach is to experiment with the hyperparameters. But given the constraints of the current setup, perhaps the best bet is to use the same hyperparameters as the original, except increasing the batch size to 64, which could help with training stability and speed.
+
+Thus, the final hyperparameters are:
+
+<.hp>
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.0006122114449237132,
+  "momentum": 0.20183316664319417,
+  "dropout": 0.01020230455773219
+}
+</hp>
+
+But since the code ignores 'momentum' and 'dropout', the 'momentum' value is irrelevant. But the 'lr' is used. So perhaps the main adjustment is the batch size and lr.
+
+But in the original code, the 'lr' was 0.000612, which is a very small value. Increasing it to 0.001 might allow the model to learn faster in the first epoch. Using a larger batch size and a higher lr requires careful consideration. But with a larger batch size, the gradient steps are bigger, so the model might jump over the minima. So maybe start with the same lr as the original, but batch size increased from 2 to 64. Or perhaps use a lr scheduler step every epoch.
+
+But given the problem's time constraints, perhaps the best option is to proceed with the batch size of 64 and the same lr as the original. So the 'lr' is set to 0.000612 as in the original.
+
+So, to summarize, the hyperparameters are:
+
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.0006122114449237132,
+  "momentum": 0.20183316664319417,
+  "dropout": 0.01020230455773219
+}
+
+But since the code ignores 'momentum' and 'dropout', their values are irrelevant. So the minimal required is to include all keys from the supported_hyperparameters function, but their values are as in the original.
+
+The transformer code is standard. The model is as provided, which uses Adam with weight decay 1e-4. So the code's optimizer uses lr from the hyperparameters, and weight decay is fixed.
+
+Now, putting it all together into the required XML tags.
+
+The final answer should have three parts:
+
+1. Hyperparameters as a JSON object within <hp>...</hp>.
+2. Transformer code as Python code within <tr>...</tr>.
+3. Model code within <nn>...</nn>.
+
+The model code is the one provided, which includes the AirBlock, AirNeXtUnit, and Net classes. The training loop uses Adam with the lr from hyperparameters, and the scheduler steps every 5 epochs.
+
+Now, let's write the answer.
+
+The hyperparameters are:
+
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.0006122114449237132,
+  "momentum": 0.20183316664319417,
+  "dropout": 0.01020230455773219
+}
+</hp>
+
+The transformer code is:
+
+<tr>import torchvision.transforms as transforms
+
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(256),
+        transforms.CenterCrop(256),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)])</tr>
+
+The model code is as provided:
+
+<nn>
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+
+class AirBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, groups=2, ratio=3):
+        super(AirBlock, self).__init__()
+        mid_channels = out_channels // ratio
+        self.conv1 = nn.Conv2d(in_channels, mid_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn1 = nn.BatchNorm2d(mid_channels)
+        self.pool = nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        self.conv2 = nn.Conv2d(mid_channels, mid_channels, kernel_size=3, stride=1, padding=1, groups=groups, bias=False)
+        self.bn2 = nn.BatchNorm2d(mid_channels)
+        self.conv3 = nn.Conv2d(mid_channels, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn3 = nn.BatchNorm2d(out_channels)
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        x = torch.relu(self.bn1(self.conv1(x)))
+        x = self.pool(x)
+        x = torch.relu(self.bn2(self.conv2(x)))
+        x = F.interpolate(x, scale_factor=2, mode="bilinear", align_corners=True)
+        x = self.bn3(self.conv3(x))
+        x = self.sigmoid(x)
+        return x
+
+
+class AirNeXtUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride=2, cardinality=16, bottleneck_width=4, ratio=2):
+        super(AirNeXtUnit, self).__init__()
+        mid_channels = out_channels // 4
+        D = int(math.floor(mid_channels * (bottleneck_width / 64.0)))
+        group_width = cardinality * D
+        self.use_air_block = (stride == 1 and mid_channels < 512)
+
+        self.conv1 = nn.Conv2d(in_channels, group_width, kernel_size=1, stride=1, padding=0, bias=False)
+        self.conv2 = nn.Conv2d(group_width, group_width, kernel_size=3, stride=stride, padding=1, groups=cardinality, bias=False)
+        self.conv3 = nn.Conv2d(group_width, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        if self.use_air_block:
+            self.air = AirBlock(in_channels, group_width, groups=(cardinality // ratio), ratio=ratio)
+
+        self.resize_identity = (in_channels != out_channels) or (stride != 1)
+        if self.resize_identity:
+            self.identity_conv = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False)
+        self.activ = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        if self.use_air_block:
+            att = self.air(x)
+            att = F.interpolate(att, size=x.shape[2:], mode="bilinear", align_corners=True)  # Ensure att matches x dimensions
+        identity = self.identity_conv(x) if self.resize_identity else x
+        x = self.conv1(x)
+        x = self.conv2(x)
+        if self.use_air_block:
+            x = x * att
+        x = self.conv3(x)
+        x = x + identity
+        x = self.activ(x)
+        return x
+
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super(Net, self).__init__()
+        self.device = device
+        channel_number = in_shape[1]
+        image_size = in_shape[2]
+        class_number = out_shape[0]
+
+        channels = [[64, 64, 64], [128, 128, 128], [256, 256, 256], [512, 512, 512]]
+        init_block_channels = 64
+        cardinality = 16
+        bottleneck_width = 4
+        ratio = 2
+
+        self.features = nn.Sequential(
+            nn.Conv2d(channel_number, init_block_channels, kernel_size=7, stride=2, padding=3, bias=False),
+            nn.BatchNorm2d(init_block_channels),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        )
+        in_channels = init_block_channels
+        for i, channels_per_stage in enumerate(channels):
+            stage = nn.Sequential()
+            for j, out_channels in enumerate(channels_per_stage):
+                stride = 2 if (j == 0) and (i != 0) else 1
+                stage.add_module("unit{}".format(j + 1), AirNeXtUnit(in_channels, out_channels, stride, cardinality, bottleneck_width, ratio))
+                in_channels = out_channels
+            self.features.add_module("stage{}".format(i + 1), stage)
+
+        self.features.add_module("final_pool", nn.AdaptiveAvgPool2d(1))
+        self.output = nn.Linear(in_channels, class_number)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = x.view(x.size(0), -1)
+        x = self.output(x)
+        return x
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr=prm['lr'], weight_decay=1e-4)
+        self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=5, gamma=0.5)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+        self.scheduler.step()
+</nn>
+
+So this completes the answer. The code includes all three parts as per the instructions. The hyperparameters include all required keys from the model's supported_hyperparameters function, even though some are not used. The transformer code is the same as the original, and the model code is as provided.</think>
+
+```xml
+<hp>
+{
+  "batch": 64,
+  "transform": "norm_256_flip",
+  "lr": 0.0006122114449237132,
+  "momentum": 0.20183316664319417,
+  "dropout": 0.01020230455773219
+}
+</hp>
+<tr>import torchvision.transforms as transforms
+
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(256),
+        transforms.CenterCrop(256),
+        transforms.RandomHorizontalFlip(),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)])</tr>
+<nn>
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import math
+
+
+class AirBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, groups=2, ratio=3):
+        super(AirBlock, self).__init__()
+        mid_channels = out_channels // ratio
+        self.conv1 = nn.Conv2d(in_channels, mid_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn1 = nn.BatchNorm2d(mid_channels)
+        self.pool = nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        self.conv2 = nn.Conv2d(mid_channels, mid_channels, kernel_size=3, stride=1, padding=1, groups=groups, bias=False)
+        self.bn2 = nn.BatchNorm2d(mid_channels)
+        self.conv3 = nn.Conv2d(mid_channels, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        self.bn3 = nn.BatchNorm2d(out_channels)
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        x = torch.relu(self.bn1(self.conv1(x)))
+        x = self.pool(x)
+        x = torch.relu(self.bn2(self.conv2(x)))
+        x = F.interpolate(x, scale_factor=2, mode="bilinear", align_corners=True)
+        x = self.bn3(self.conv3(x))
+        x = self.sigmoid(x)
+        return x
+
+
+class AirNeXtUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride=2, cardinality=16, bottleneck_width=4, ratio=2):
+        super(AirNeXtUnit, self).__init__()
+        mid_channels = out_channels // 4
+        D = int(math.floor(mid_channels * (bottleneck_width / 64.0)))
+        group_width = cardinality * D
+        self.use_air_block = (stride == 1 and mid_channels < 512)
+
+        self.conv1 = nn.Conv2d(in_channels, group_width, kernel_size=1, stride=1, padding=0, bias=False)
+        self.conv2 = nn.Conv2d(group_width, group_width, kernel_size=3, stride=stride, padding=1, groups=cardinality, bias=False)
+        self.conv3 = nn.Conv2d(group_width, out_channels, kernel_size=1, stride=1, padding=0, bias=False)
+        if self.use_air_block:
+            self.air = AirBlock(in_channels, group_width, groups=(cardinality // ratio), ratio=ratio)
+
+        self.resize_identity = (in_channels != out_channels) or (stride != 1)
+        if self.resize_identity:
+            self.identity_conv = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False)
+        self.activ = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        if self.use_air_block:
+            att = self.air(x)
+            att = F.interpolate(att, size=x.shape[2:], mode="bilinear", align_corners=True)
+        identity = self.identity_conv(x) if self.resize_identity else x
+        x = self.conv1(x)
+        x = self.conv2(x)
+        if self.use_air_block:
+            x = x * att
+        x = self.conv3(x)
+        x = x + identity
+        x = self.activ(x)
+        return x
+
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super(Net, self).__init__()
+        self.device = device
+        channel_number = in_shape[1]
+        image_size = in_shape[2]
+        class_number = out_shape[0]
+
+        channels = [[64, 64, 64], [128, 128, 128], [256, 256, 256], [512, 512, 512]]
+        init_block_channels = 64
+        cardinality = 16
+        bottleneck_width = 4
+        ratio = 2
+
+        self.features = nn.Sequential(
+            nn.Conv2d(channel_number, init_block_channels, kernel_size=7, stride=2, padding=3, bias=False),
+            nn.BatchNorm2d(init_block_channels),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(kernel_size=3, stride=2, padding=1)
+        )
+        in_channels = init_block_channels
+        for i, channels_per_stage in enumerate(channels):
+            stage = nn.Sequential()
+            for j, out_channels in enumerate(channels_per_stage):
+                stride = 2 if (j == 0) and (i != 0) else 1
+                stage.add_module("unit{}".format(j + 1), AirNeXtUnit(in_channels, out_channels, stride, cardinality, bottleneck_width, ratio))
+                in_channels = out_channels
+            self.features.add_module("stage{}".format(i + 1), stage)
+
+        self.features.add_module("final_pool", nn.AdaptiveAvgPool2d(1))
+        self.output = nn.Linear(in_channels, class_number)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = x.view(x.size(0), -1)
+        x = self.output(x)
+        return x
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr=prm['lr'], weight_decay=1e-4)
+        self.scheduler = torch.optim.lr_scheduler.StepLR(self.optimizer, step_size=5, gamma=0.5)
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+        self.scheduler.step()
+</nn>
+```

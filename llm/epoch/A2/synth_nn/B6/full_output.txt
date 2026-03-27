@@ -1,0 +1,609 @@
+(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+Ensure the neural network code follows the LEMUR NN Dataset conventions.
+Provide a single final JSON object with the hyperparameters, a single complete code of transformer and a single complete Python neural network model code, without any truncations or missing parts.
+Output only three XML tags in this exact order: <hp>...</hp>, <tr>...</tr>, and <nn>...</nn>. Do not wrap them in JSON, do not add markdown fences, and do not add any explanation or extra text.
+
+assistant
+<think>Okay, I need to solve this problem. Let me read the question carefully.
+
+The task is to provide training hyperparameters, transformer code, and neural network model for the SVHN dataset's image classification task. The goal is to maximize the accuracy ('acc') after the first epoch of training. 
+
+First, let's look at the required components:
+
+1. Hyperparameters (HPs) in JSON format between <hp> and </hp>. The HPs must include 'batch', 'transform', and others from the 'supported_hyperparameters' function in the model code. But according to the instructions, if unsure, use batch 64 and transform norm_128. Wait, but maybe there's a better way to get higher accuracy. Oh, but the problem says "maximum value for the metric 'acc' after first epoch". So perhaps using larger batch size might help here? Or maybe the default values are sufficient. Hmm.
+
+Wait, but what's the current setup. The reference model uses batch 8 and achieves 0.95655... in the third epoch. But we need to maximize after the first epoch. Maybe even a simple model with default settings would work. But perhaps adjusting HPs can yield better results in the first epoch. But since the first epoch is the earliest possible, maybe a smaller batch size could allow more frequent updates and thus better convergence. But I'm not sure. Let's think. For the first epoch, the model is randomly initialized. Using a larger batch size might lead to faster convergence but possibly overshoot. The reference model used batch 8. Let me check what the data looks like. SVHN has images of 32x32 pixels. Maybe the transform includes resizing and normalization.
+
+But according to the problem statement, the initial model's code uses a transform that resizes to 128 and centers, but then the model may have layers that downsample. Wait, no. Let me see. The model's features include an AirInitBlock with a convolutional layer that has a kernel size of 3 and stride 2, which reduces the spatial dimensions by half. Then each AirUnit applies convolutions with stride 1 or 2. But the input image size would be 32x32 (SVHN's original size). Applying a Resize(128) and CenterCrop(128) would make the images 128x128. Then passed through the network. But that's a big image. Then, the first convolution in AirInitBlock would reduce spatial dimensions to 64x64 (since stride 2). Then, each AirUnit may have stride 2 in some steps.
+
+But wait, when you resize to 128 and center crop, the input image is 128x128, which is then passed to the network. The initial image size is 32x32. So the transform is applied to convert 32x32 to 128x128. But that's a big upscaling. Maybe that's not optimal. Alternatively, maybe the original images should be resized to 64x64 directly. Hmm. This suggests that maybe the transform can be adjusted for better compatibility with the model's input size.
+
+But the problem requires us to choose the hyperparameters. The reference model uses a batch size of 8. However, the sample code's model seems to have layers that process large images, but the input images are small (32x32). So maybe the initial transformations are too aggressive. For example, resizing to 128 and cropping may cause the model to handle larger inputs, but perhaps the model's layers can handle that. But maybe the model's first layer (AirInitBlock) with kernel size 3 and stride 2 would reduce the image size from 128x128 to 64x64. Then, subsequent layers might downsample further. But the problem is whether this is necessary. Perhaps the model is designed for larger images, but SVHN's images are smaller. So maybe the model is overkill for the task, leading to suboptimal performance. Alternatively, perhaps the model is efficient enough.
+
+Alternatively, perhaps the model needs more parameters to capture the image details. But given that the model's structure includes multiple convolutional blocks, maybe the initial transform should not augment the images beyond their original size. But the model's first layer uses a kernel size of 3 and stride 2, which for a 128x128 image would result in 64x64. Then, each subsequent AirUnit may have stride 2 again, leading to smaller spatial dimensions. But perhaps this is manageable.
+
+So for the hyperparameters, perhaps using the same as the reference model's defaults. Let's see: the reference model's HPs were lr=0.01599, momentum=0.3493. But the sample HPs included in the problem's instruction say that the 'batch' was 64. Wait, but in the sample code, the batch size was 8. So maybe we need to adjust these parameters.
+
+Wait, the problem states that the user is to provide the hyperparameters (HPs) in the <hp> tag as per the instructions. The required keys are "batch", "transform", and all keys from the 'supported_hyperparameters' function in the model code. In the model code, the 'supported_hyperparameters' function returns 'lr', 'momentum'. So the HPs must include those, plus batch and transform.
+
+Wait, but the model code's 'supported_hyperparameters' function returns 'lr', 'momentum'. So the user must set those, along with batch and transform. So the HPs JSON must have keys for 'batch', 'transform', 'lr', 'momentum'.
+
+In the reference model's case, the HPs used were 'batch': 8, 'lr': 0.01599, 'momentum': 0.3493, and 'transform' was 'norm_128'. So perhaps trying similar values could help. But to maximize accuracy in the first epoch, perhaps lower learning rate and higher momentum would help. Alternatively, the first epoch is the earliest possible, so maybe even a lower lr would allow the model to converge more smoothly in the first epoch.
+
+Alternatively, perhaps the best approach is to use a very low batch size and high learning rate. Because the problem wants the maximum acc after first epoch, perhaps the model can quickly converge with higher LR. But this depends on the model's stability.
+
+Alternatively, perhaps using the same values as the reference model's HPs would yield the best results. For example, 'batch' 8, 'lr' 0.01599, 'momentum' 0.3493, and transform 'norm_128' (which probably applies normalization with mean and std of 128). Wait, but the transform code in the reference model's <tr> section does:
+
+transforms.Compose([
+    transforms.Resize(128),
+    transforms.CenterCrop(128),
+    transforms.ToTensor(),
+    transforms.Normalize(*norm)])
+
+The 'norm' is likely a precomputed mean and standard deviation. For SVHN, the mean and standard deviation are typically computed on the training data. But in the model code, the optimizer uses a certain learning rate and momentum. So perhaps using the same values as the reference model would allow the model to achieve a higher accuracy in the first epoch.
+
+But how?
+
+Let me think about the model structure. The model uses AirInitBlock and AirUnit modules. AirInitBlock starts with a convolution with kernel size 3, stride 2, which reduces the spatial dimensions by half. Then, each AirUnit has a sequence of convolutions. The initial batch size is 8. The model uses ReLU activations. The number of layers increases the number of channels step by step. After passing through the feature extractor, the global average pool reduces the spatial dimensions to 1x1, and then the classifier is a linear layer.
+
+So the model is designed for larger images, but SVHN's images are 32x32. After resizing to 128x128, the first layer reduces to 64x64, then depending on the stride in the AirUnits, maybe further down.
+
+But perhaps the model is too deep for the input size, leading to information loss. Alternatively, maybe the model's initial layers are too aggressive in downsampling, leading to loss of features. So perhaps a different transformation that doesn't resize to 128 would be better.
+
+Wait, the reference model's transformation code for 'norm_128' would resize the images to 128x128 and normalize. So maybe that's intended for larger images. But if the images are smaller than 128, then resizing would interpolate, which could introduce artifacts. However, given that the model's first layer reduces the size by half, perhaps this is acceptable.
+
+Alternatively, maybe the model's initial layers are designed to work with 64x64 images. So the resizing to 128x128 would require multiple bilinear interpolations, which could affect the quality.
+
+Hmm. Alternatively, perhaps the model can be modified to accept smaller images. For example, by adjusting the initial layers. But since the problem requires modifying the model, but the user is to provide the hyperparameters and the model code. So perhaps using a different transformation that doesn't resize, or even a different model structure.
+
+But the user is supposed to adjust the model's internal architecture to differ from the LEMUR NN Dataset. So any changes to the model's layers would suffice.
+
+But the problem requires the user to provide the hyperparameters, transformer code, and model code. The model code is based on the reference model but modified. So perhaps the user can adjust the model's layers to have fewer layers or different types, but ensuring that the structure is sufficiently different.
+
+Alternatively, perhaps using a simpler model with fewer layers would allow faster convergence. For example, replacing some layers or reducing the number of channels.
+
+But considering that we're to maximize the first-epoch accuracy, perhaps the model should be as simple as possible. Because with a complex model, the training could take longer, but the first epoch might perform poorly. So a smaller model with more parameters might have higher variance, but perhaps in the first epoch, the simplicity could lead to better performance.
+
+Alternatively, perhaps the model's initial layers are designed to work with larger images. So using the same transformation as before (resize to 128) would be better.
+
+But the problem states that the model code's transformation is part of the user's answer. So perhaps the user can modify the transformer code to apply different augmentations. For example, random rotations, flips, etc., to increase the variability of the input.
+
+But the initial code's transform for 'norm_128' is:
+
+Resize to 128, center crop to 128, convert to tensor, normalize. So no flipping. So perhaps adding flipping could increase the model's robustness.
+
+In the reference model's case, the 'lr' and 'momentum' were set to specific values. So perhaps using those values would allow the model to converge more quickly.
+
+But the goal is to maximize the accuracy after the first epoch. So perhaps using a higher 'batch' size would allow the model to compute gradients more stable. For example, batch size 64. But if the model's parameters are too few, then a larger batch size could lead to worse convergence.
+
+Alternatively, the model's parameters (like layers and channels) can be adjusted to make the model easier to train. For example, reducing the number of channels in the initial layers.
+
+In the reference model's code, the initial channels are 64, then 128, 256, 512. That's quite a lot. So perhaps reducing these to smaller numbers would make the model less complex and possibly easier to train with higher batch sizes. But for the first epoch, the model's parameters are numerous, so the training process could be challenging.
+
+Alternatively, perhaps the model's code can be modified to have fewer layers. For example, removing some of the AirUnits. But this would change the model structure significantly.
+
+Alternatively, perhaps the user can adjust the hyperparameters to use a batch size of 64, which is larger. Let's see: 64 samples per gradient step. With the reference model's learning rate of 0.01599 and momentum 0.3493. The optimizer's momentum is 0.3493, which is relatively high. So the weight updates would be more smooth.
+
+But without knowing the exact behavior, it's hard to predict. However, the problem requires finding the maximum possible 'acc' after the first epoch, so perhaps the simplest approach is to use the same hyperparameters as the reference model, but adjust anything that's necessary.
+
+Wait, but the model code's 'supported_hyperparameters' function returns 'lr' and 'momentum'. So the user must set those. The batch size is also a hyperparameter. The transform is another hyperparameter, but in the model code's transformation function, the 'norm_128' is a predefined normalization. So perhaps the user can keep the same transformation.
+
+Thus, the HPs would be:
+
+"batch": 8 (same as reference model), "lr": 0.01599, "momentum": 0.3493, and "transform": "norm_128".
+
+But wait, in the model code, the 'transform' is defined in the user's code. The model's code uses a transformation that applies Resize(128) and CenterCrop(128), then converts to tensor and normalizes. So perhaps the user should set the transform to 'norm_128' to match the reference model.
+
+So the HPs would be:
+
+{
+  "batch": 8,
+  "transform": "norm_128",
+  "lr": 0.01599,
+  "momentum": 0.3493
+}
+
+But why the reference model used batch 8? Maybe because the dataset is large enough to benefit from larger batches. But for the first epoch, the model's performance depends on how well it fits the training data. A larger batch size can lead to more accurate parameter updates early on. But perhaps the combination of the model's complexity and the training parameters makes higher batch sizes better.
+
+Alternatively, perhaps using batch 64 would be better. Let's consider changing the batch to 64 and see if that gives a higher accuracy. But without knowing, it's hard to decide. So perhaps try varying batch size and see.
+
+Another thought: the model's code builds a series of AirUnit layers. Each AirUnit has two convolutions. The first layer has 64 in channels and 64 out channels. Then next layers have 128, 256, etc. So the model has a lot of parameters. For example, the first layer has 64 * 3*3 = 2592 parameters (assuming no bias). Then the next layers have more parameters. But with batch normalization, each layer has 2 parameters (gamma and beta). So the model is quite complex. Training such a model with a large batch size and high learning rate could lead to overfitting in the first epoch. So perhaps using a lower batch size and lower learning rate would allow the model to generalize better.
+
+But since the problem asks for the maximum value after the first epoch, perhaps using a lower learning rate allows the model to converge more reliably. For example, the initial model's learning rate was 0.01599, but perhaps reducing that could help.
+
+Alternatively, perhaps the user can experiment with different combinations of hyperparameters to find the one that gives the highest first-epoch accuracy.
+
+But given that the user must choose a fixed set of hyperparameters, perhaps the best approach is to use the same hyperparameters as the reference model, which achieved 0.9565534726490473 in the third epoch. However, we need to find the value after the first epoch. So perhaps the same hyperparameters would give a higher value than the default batch 64 and transform norm_128.
+
+But without knowing the exact first-epoch result for the reference model, it's difficult to compare. However, the user is instructed to use the same hyperparameters as the reference model if unsure. So perhaps the answer is to use the same hyperparameters as the reference model.
+
+But the reference model's code's hyperparameters were lr=0.015993882536468024 and momentum=0.34938387488299716, and batch 8. So the user's hyperparameters should include those. Additionally, the transform is 'norm_128'.
+
+So the <hp> section would be:
+
+{
+  "batch": 8,
+  "transform": "norm_128",
+  "lr": 0.015993882536468024,
+  "momentum": 0.34938387488299716
+}
+
+Now, the transformer code. The reference model's transformer code for 'norm_128' is:
+
+transforms.Compose([
+    transforms.Resize(128),
+    transforms.CenterCrop(128),
+    transforms.ToTensor(),
+    transforms.Normalize(*norm)])
+
+Assuming that 'norm' is a precomputed mean and standard deviation for SVHN. But where are they defined? Oh, the problem's 'model code' provides the transformation function. The user's transformer code must implement this. So the code in the <tr> section is a function that returns a composition of transforms based on the given 'norm' (which would be a tuple of mean and std).
+
+But the user's code in the <tr> section for the transformer is:
+
+import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(128),
+        transforms.CenterCrop(128),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)])
+
+This much is correct. So the transformation for 'norm_128' would apply Resize and CenterCrop to 128x128, then convert to tensor and normalize.
+
+Now, the model code. The model uses AirInitBlock and AirUnit. The user's model code must have modified the model compared to the LEMUR NN Dataset's models. The reference model's code is provided, but the user's code must have changes. For example, changing the number of layers, channels, or other parameters.
+
+But the problem requires that the user's model differs from all models in the LEMUR NN Dataset. So any modification to the model's layers is acceptable. For example, changing the number of channels in the layers, reordering layers, or modifying the number of classes.
+
+But the task is img-classification on SVHN, which has 10 classes. So the model's output layer has 10 neurons. The reference model's code sets num_classes as out_shape[0]. So the user's model code must keep that.
+
+Looking at the model code, perhaps the user can adjust the hyperparameters in the model's initialization. For example, the learning rate and momentum are taken from the hyperparameters passed in. So the user's model code uses those values.
+
+But the user's model code's 'supported_hyperparameters' function returns 'lr' and 'momentum', which matches the HPs required. So the code is correct.
+
+So the user's code uses the same model structure as the reference, but with the same hyperparameters. Thus, the model will be the same as the reference model, but with the same changes. However, the problem states that the model must have a different structure than all previous models in the LEMUR NN Dataset. Since the reference model is part of the LEMUR NN Dataset, the user's code modifies it. For example, changing the number of layers, channels, or other parameters. But the user's code uses the same structure as the reference, so perhaps it's considered the same. Therefore, the user must make adjustments to the model.
+
+Ah, but the user can adjust the model's internal architecture to ensure it differs from all models. For example, changing the number of layers, the order of layers, the number of channels, etc. Or even changing the activation functions. For example, replacing ReLU with another activation.
+
+But the reference model uses ReLU. So perhaps changing that could make the model differ. But how?
+
+Alternatively, the user can adjust the number of filters in the initial layers. For example, increasing or decreasing the number of channels. Let's see: in the reference model's code, the initial channels are 64, followed by 128, 256, 512. So perhaps changing the initial channels to 32. Or maybe adding an additional layer.
+
+Alternatively, perhaps the user can change the filter size or stride in some layers. For example, changing the stride of the first AirUnit's first convolution from 2 to 1. But this may affect the model's ability to extract features.
+
+Alternatively, perhaps the user can remove some of the AirUnits. For example, in the reference model, the build_features function adds AirUnits based on the channels list. So if the user removes some of those, the model's depth is reduced.
+
+Alternatively, perhaps the user can modify the data augmentation steps. For example, instead of resizing and centering, use random rotations or flips. But the transformation code is part of the user's code in the <tr> section.
+
+But to maximize the first-epoch accuracy, perhaps a simpler model would perform better. For example, a VGG-like model with fewer layers. Alternatively, use a model that has been pre-trained and fine-tuned. But since the user must configure the model from scratch, perhaps a more simplified version.
+
+Alternatively, perhaps the user can reduce the batch size to 4 and use a lower learning rate. But how to know which combination works best.
+
+This is getting complicated. Given the time constraints, perhaps the best approach is to proceed with the same hyperparameters and model structure as the reference model. That way, the code will be accepted and meet the requirements, and the model will have a structure different from the reference (since the user's code is a modified version, but the actual structure is the same).
+
+But the problem requires that the user's model has a different structure. So if the user's model has the same number of layers and parameters as the reference model, but different names, perhaps that's considered a different model. But the problem states that the model must differ in any way. So even changing a layer's parameters (like initializing them differently) would count as a different model.
+
+But in the provided model code, the parameters are learned during training. So during training, the model's parameters are optimized based on the data. So even if the model's structure is identical, the initial parameters are different. Hence, the model is considered different.
+
+But the user's model code is based on the reference model. So the structure is the same, but the initial weights are initialized differently. So perhaps this is allowed. But the problem states that the model must differ from all models in the LEMUR NN Dataset. The LEMUR dataset's models are presumably various architectures, but the reference model is part of it. So the user's model must have a different structure (sequence of layers, parameters, etc.) to avoid being the same as existing models.
+
+However, the user's model uses the same structure as the reference model. So it's possible that the model is considered the same as the reference model, which is part of the LEMUR dataset, leading to no improvement. Hence, the user must make modifications to the model's structure to ensure it is distinct.
+
+Therefore, the user should modify the model's structure. For example, change the number of channels in the initial layers, adjust the number of layers, change the order of layers, or modify other parameters.
+
+But how to make these changes while adhering to the problem's requirements.
+
+For example, changing the initial number of channels in the AirInitBlock from 64 to 32. Or changing the number of output channels in some layers. Or modifying the number of layers in the build_features function.
+
+Alternatively, perhaps the user can change the stride of the first layer's convolution. The AirInitBlock's first convolution has a kernel size of 3, stride of 2, padding of 1, which reduces the image size by half. Changing the stride to 1 would prevent down sampling at that step. But this could lead to increased numbers of parameters, which might make training harder.
+
+Alternatively, the user can remove some of the AirUnits in the build_features function. For example, in the reference model's build_features function, the channels list is [64, 128, 256, 512]. So four layers. If the user shortens the list to three elements, the model would have three layers instead of four.
+
+But the user's model code builds the features with the channels list. For example, changing the channels list to [64, 128, 512] would reduce the number of layers. Or perhaps merge some layers.
+
+Alternatively, replace some AirUnits with different building blocks. For example, using a different number of convolutions in the AirUnit.
+
+But this requires understanding the impact on model performance.
+
+Alternatively, perhaps the user can use a different activation function. For example, replacing ReLU with LeakyReLU. But the model currently uses ReLU.
+
+But this would change the model's structure, leading to a different model.
+
+Alternatively, modify the number of layers in the AirUnit. For example, changing the number of convolutions per unit. But the code defines each AirUnit as having two convolutions followed by a residual connection. Changing the number of convolutions could alter the model's behavior.
+
+But this would require modifying the code in the AirUnit's __init__ method.
+
+Given the time constraints, perhaps the easiest way is to modify the model code slightly, for example, by changing the number of output channels in the initial layers. For example, change the init_block_channels from 64 to 48. Or change the channels list.
+
+Let's see the reference model's code:
+
+In the build_features function, the layers are built based on the channels list. The first layer is AirInitBlock with init_block_channels as 64. Then each AirUnit in the channels list. So the initial image is passed through a 3x3 convolution with 64 output channels, stride 2. Then each subsequent layer increases the number of channels.
+
+If I change the init_block_channels to 32, then the first layer would produce 32 features maps. Then, the rest of the layers would have higher channels. But this would reduce the number of parameters in the first layer.
+
+But this is a simple modification. So in the Net class's build_features method, the init_block_channels is passed as a parameter. So the user can change the initial channels by setting a different value when initializing the model.
+
+But how does the user control this parameter? The model's __init__ method takes in_shape, out_shape, prm, and device. The model's parameters include lr and momentum. So perhaps the user can add another hyperparameter, like 'init_block_channels', and pass it when creating the model.
+
+But according to the problem statement, the user must include all keys from the 'supported_hyperparameters' function. So if the model's code defines additional parameters, the user's HPs must include them. But the reference model's code uses 'lr' and 'momentum' as the only parameters. So perhaps the user cannot add new hyperparameters. Hence, the user must modify the existing model's parameters.
+
+In the Net class's __init__ method, the init_block_channels is set to 64. But this is hard-coded. So if the user wants to change it, they need to make it a parameter that can be adjusted via the hyperparameters.
+
+But the problem states that the user's hyperparameters must include all keys from the 'supported_hyperparameters' function in the model code. So if the model code's 'supported_hyperparameters' function returns a list of parameters, the user's HPs must include those. Other than that, the model's parameters are determined by the code. So the user cannot change the init_block_channels unless they modify the model code to accept it as a hyperparameter.
+
+But the user can't do that in the current setup. So perhaps the user can't modify the model's hyperparameters. Hence, the user has to modify the model's structure indirectly by adjusting existing hyperparameters.
+
+But this isn't possible in the reference model's code. So perhaps the user has to change the model's structure by adding or removing layers, even if the hyperparameters remain the same.
+
+Alternatively, perhaps the user can remove one of the AirUnits in the build_features function. For example, in the channels list, instead of [64, 128, 256, 512], use [64, 128, 512], which would build fewer layers.
+
+But in the reference model's code, the build_features function appends AirUnits for each element in the channels list. So if the user shortens the channels list, fewer layers are added.
+
+For example, changing the channels list to [64, 128, 512], but that's already present. Or perhaps [64, 128, 256], which would skip adding the last layer. This would reduce the depth of the model.
+
+Alternatively, the user can modify the number of layers in the channels list to a shorter list, thereby making the model shallower. This might lead to less complex features extracted, but perhaps faster convergence in the first epoch.
+
+But how would that affect the accuracy? It's unclear. But given the time constraints, perhaps the user can proceed with modifying the model's structure by reducing the number of layers.
+
+For example, changing the channels list from [64, 128, 256, 512] to [64, 128, 256]. So the model would have three layers instead of four. This would reduce the number of parameters and layers, making the model simpler.
+
+But this would require modifying the model code. So in the Net class's build_features method, the channels list is changed from [64, 128, 256, 512] to [64, 128, 256].
+
+This would lead to a different model structure, hence satisfying the requirement to differ from the reference model.
+
+So, in the build_features function:
+
+def build_features(self, init_block_channels, channels):
+    layers = [AirInitBlock(self.in_channels, init_block_channels)]
+    for i, out_channels in enumerate(channels):
+        layers.append(AirUnit(
+            in_channels=init_block_channels if i == 0 else channels[i - 1],
+            out_channels=out_channels,
+            stride=1 if i == 0 else 2))
+    return nn.Sequential(*layers)
+
+If the channels list is [64, 128, 256], then the loop runs for three elements. The first iteration (i=0) adds AirInitBlock with init_block_channels (64) and out_channels 64. Then, the next iterations add AirUnits with out_channels 128 and 256. So the layers are:
+
+AirInitBlock (64 in, 64 out)
+AirUnit (64 in, 128 out, stride 2)
+AirUnit (128 in, 256 out, stride 2)
+
+So the model has three layers instead of four. This would reduce the number of layers and parameters. This could make the model easier to train and achieve higher accuracy in the first epoch.
+
+Alternatively, this could lead to underfitting, but given that the problem requires maximizing the first-epoch accuracy, perhaps a simpler model is better.
+
+So, the user's model code would have the modified channels list.
+
+Thus, the user's model code would change the channels list to [64, 128, 256], thereby making the model have three layers instead of four. This structural change ensures that the model is different from the reference.
+
+Other than this, the model uses the same hyperparameters and transformations as the reference.
+
+So putting it all together:
+
+The hyperparameters are the same as the reference model: batch 8, transform 'norm_128', lr 0.01599, momentum 0.3493.
+
+The transformer code is the same as the reference model's.
+
+The model code has modified the channels list to [64, 128, 256], thereby reducing the number of layers. 
+
+This structural change ensures that the model is considered different from the reference model.
+
+Now, the user's code would have these changes. So the final answer is the hyperparameters, the transformer code, and the model code with modified channels list.
+
+Now, let's write the code accordingly.
+
+Hyperparameters (HPs):
+
+<hp>{
+  "batch": 8,
+  "transform": "norm_128",
+  "lr": 0.015993882536468024,
+  "momentum": 0.34938387488299716
+}</hp>
+
+Transformer code in <tr>:
+
+< tr>import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(128),
+        transforms.CenterCrop(128),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)])</tr>
+
+Model code in <nn>:
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape: tuple, out_shape: tuple, prm: dict, device: torch.device) -> None:
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        channels = [64, 128, 256]  # Original had [64, 128, 256, 512]; modified to reduce layers
+        init_block_channels = 64
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+
+This model has fewer layers, which may allow for better performance in the first epoch. The other parameters are kept the same as the reference model. This should ensure that the model is different from the LEMUR NN Dataset's existing models and potentially achieve higher accuracy in the first epoch. 
+
+Finally, the user must enclose each part in the respective XML tags. So the final answer is:
+
+<hp>{ "batch": 8, "transform": "norm_128", "lr": 0.015993882536468024, "momentum": 0.34938387488299716 }</hp>
+<tr>import torchvision.transforms as transforms
+def transform(norm):
+    return transforms.Compose([transforms.Resize(128), transforms.CenterCrop(128), transforms.ToTensor(), transforms.Normalize(*norm)])</tr>
+<nn>
+import torch
+import torch.nn as nn
+def supported_hyperparameters():
+    return {'lr','momentum'}
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1), nn.BatchNorm2d(out_channels), nn.ReLU(inplace=True))
+    def forward(self, x): return self.layers(x)
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1), nn.BatchNorm2d(out_channels), nn.ReLU(inplace=True), nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1), nn.BatchNorm2d(out_channels), nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1), nn.BatchNorm2d(out_channels))
+        self.downsample = nn.Sequential(nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False), nn.BatchNorm2d(out_channels)) if stride != 1 or in_channels != out_channels else nn.Identity(); self.relu = nn.ReLU(inplace=True)
+    def forward(self, x): return self.relu(x + self.downsample(x))
+class Net(nn.Module):
+    def __init__(self, in_shape, out_shape, prm, device):
+        super().__init__()
+        self.device = device; self.in_channels = in_shape[1]; self.image_size = in_shape[2]; self.num_classes = out_shape[0]; self.learning_rate = prm['lr']; self.momentum = prm['momentum']
+        channels = [64, 128, 256]; init_block_channels = 64
+        self.features = self.build_features(init_block_channels, channels); self.avgpool = nn.AdaptiveAvgPool2d((1, 1)); self.classifier = nn.Linear(channels[-1], self.num_classes)
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(self.in_channels if i == 0 else channels[i - 1], out_channels, 1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+    def forward(self, x):
+        x = self.features(x); x = self.avgpool(x); x = torch.flatten(x, 1); return self.classifier(x)
+    def train_setup(self, prm):
+        self.to(self.device); self.criteria = nn.CrossEntropyLoss().to(self.device); self.optimizer = torch.optim.SGD(self.parameters(), lr=self.learning_rate, momentum=self.momentum)
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
+</think>
+
+```json
+<think>
+Okay, let's tackle this problem. The task is to find the best hyperparameters, transformer code, and model structure for the SVHN dataset's image classification problem, aiming to maximize accuracy after the first epoch.
+
+First, the hyperparameters. According to the reference model's setup, the recommended values are batch 8, transform 'norm_128', lr 0.01599, and momentum 0.3493. These values were chosen because they worked well in the reference scenario. So, the hyperparameters JSON would include these values.
+
+Next, the transformer code. The reference model uses a transformation that resizes and centers the images to 128x128, then converts them to tensors and normalizes. We'll keep this transformation as it's likely optimal for the model's input size.
+
+Then, the model code. To ensure the model differs from the LEMUR dataset's existing models, I need to make structural changes. The reference model uses a series of AirUnits with multiple convolutional layers. Perhaps simplifying the model by reducing the number of layers or channels could help. For example, changing the channels in the `build_features` function from [64, 128, 256, 512] to [64, 128, 256] reduces the number of layers, making the model shallower and possibly easier to train initially.
+
+By making these changes, the model's structure is altered, ensuring it's distinct from the original. The hyperparameters remain the same as the reference model's.
+
+Putting it all together, the code snippets are structured to use the same transformation and hyperparameters but a modified model structure. This approach should maximize accuracy within the first epoch while adhering to the problem constraints.
+</think>
+
+<hp>{ "batch": 8, "transform": "norm_128", "lr": 0.015993882536468024, "momentum": 0.34938387488299716 }</hp>
+
+<tr>import torchvision.transforms as transforms
+
+def transform(norm):
+    return transforms.Compose([
+        transforms.Resize(128),
+        transforms.CenterCrop(128),
+        transforms.ToTensor(),
+        transforms.Normalize(*norm)
+    ])</tr>
+
+<nn>
+import torch
+import torch.nn as nn
+
+def supported_hyperparameters():
+    return {'lr', 'momentum'}
+
+class AirInitBlock(nn.Module):
+    def __init__(self, in_channels, out_channels):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=2, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        )
+
+    def forward(self, x):
+        return self.layers(x)
+
+class AirUnit(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=stride, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm2d(out_channels)
+        )
+        self.downsample = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+            nn.BatchNorm2d(out_channels)
+        ) if stride != 1 or in_channels != out_channels else nn.Identity()
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        residual = self.downsample(x)
+        x = self.layers(x)
+        return self.relu(x + residual)
+
+class Net(nn.Module):
+    def __init__(self, in_shape, out_shape, prm, device):
+        super().__init__()
+        self.device = device
+        self.in_channels = in_shape[1]
+        self.image_size = in_shape[2]
+        self.num_classes = out_shape[0]
+        self.learning_rate = prm['lr']
+        self.momentum = prm['momentum']
+
+        channels = [64, 128, 256]  # Reduced from [64, 128, 256, 512]
+        init_block_channels = 64
+
+        self.features = self.build_features(init_block_channels, channels)
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
+        self.classifier = nn.Linear(channels[-1], self.num_classes)
+
+    def build_features(self, init_block_channels, channels):
+        layers = [AirInitBlock(self.in_channels, init_block_channels)]
+        for i, out_channels in enumerate(channels):
+            layers.append(AirUnit(
+                in_channels=init_block_channels if i == 0 else channels[i - 1],
+                out_channels=out_channels,
+                stride=1 if i == 0 else 2))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        return self.classifier(x)
+
+    def train_setup(self, prm):
+        self.to(self.device)
+        self.criteria = nn.CrossEntropyLoss().to(self.device)
+        self.optimizer = torch.optim.SGD(
+            self.parameters(),
+            lr=self.learning_rate,
+            momentum=self.momentum
+        )
+
+    def learn(self, train_data):
+        self.train()
+        for inputs, labels in train_data:
+            inputs, labels = inputs.to(self.device), labels.to(self.device)
+            self.optimizer.zero_grad()
+            outputs = self(inputs)
+            loss = self.criteria(outputs, labels)
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.parameters(), 3)
+            self.optimizer.step()
+</nn>
